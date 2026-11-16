@@ -18,6 +18,7 @@ namespace TRS2 {
             start = TellPosDev();
             this.goal = goal;
             started = Stopwatch.GetTimestamp();
+            Display.Text($"Step {this.iS} test move from {start} to {goal} at time {started}");
         }
 
         protected override long TellPosDev() {

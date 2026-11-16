@@ -43,7 +43,7 @@ namespace TRS2
             Action.displayPlot = true;
             for(int iS = 0; iS < Konst.MAX_STEP; iS++)
             {
-                Action.moveStep[iS] = newloop[Set.Step[iS].Loop];
+                Action.moveStep[iS] = (step[iS] != null) && newloop[Set.Step[iS].Loop];
             }
         }
 

@@ -208,17 +208,6 @@ namespace TRS2
         protected override void WaitDev()
         {
             _syncMeas?.waitUntilFinished();
-            //switch (Set.Swab.Meas)
-            //{
-            //    case "HIST":
-            //        for (int id = 0; id < Set.Spc.NumDet; id++)
-            //            _histogram[id].waitUntilFinished();
-            //        break;
-            //    case "CORR":
-            //        for (int id = 0; id < Set.Spc.NumDet; id++)
-            //            _correlation[id].waitUntilFinished();
-            //        break;
-            //}
         }
 
         protected override void GetDev()
