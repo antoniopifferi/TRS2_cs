@@ -29,10 +29,16 @@ namespace TRS2
             bool[] firstloop = new bool[Konst.MAX_LOOP];
             bool[] newloop = new bool[Konst.MAX_LOOP];
             bool[] lastloop = new bool[Konst.MAX_LOOP];
-            for (int iL = 0; iL < Konst.MAX_LOOP; iL++) {
+            for (int iL = 0; iL < Konst.MAX_LOOP; iL++)
+            {
                 firstloop[iL] = (Set.Loop[iL].Actual == 0);
                 lastloop[iL] = (Set.Loop[iL].Actual == Set.Loop[iL].Num - 1);
-                if (iL == 0) newloop[iL] = false; else newloop[iL] = firstloop[iL - 1];
+            }
+            for (int iL = 0; iL < Konst.MAX_LOOP; iL++)
+            {
+
+                if (iL == Set.Loop[iL].Num - 1) newloop[iL] = true;
+                else newloop[iL] = firstloop[iL + 1];
             }
             Action.Oscill = false;
             Action.Save = Set.Store.Save;
@@ -93,6 +99,7 @@ namespace TRS2
                     "MICRO" => new StepMicro(iS),
                     "NONE" => null
                 };
+                step[iS]?.Init();
             }
 
             Oscill();
@@ -109,8 +116,7 @@ namespace TRS2
                 for (int iS = 0; iS < Konst.MAX_STEP; iS++)
                     if (Action.moveStep[iS])
                     {
-                        long goal = Set.Loop[Set.Step[iS].Loop].Actual*step[iS].Delta;
-                        step[iS]?.Move(goal,true);
+                        step[iS]?.Move(step[iS].CalcGoal(), true);
                     }
 
                 if (Action.Oscill) Oscill();
