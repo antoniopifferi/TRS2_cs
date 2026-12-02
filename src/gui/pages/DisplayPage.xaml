@@ -11,28 +11,71 @@
     <ScrollViewer VerticalScrollBarVisibility="Auto"
                 HorizontalScrollBarVisibility="Auto">
 
-        <StackPanel Margin="4">
+        <Grid Margin="4">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
 
-            <ScottPlot:WpfPlot x:Name="PlotView"
-                         Width="900"
-                         Height="550"
-                         Margin="4" />
+            <!-- Left panel: actual Step position and Trim status -->
+            <StackPanel Grid.Column="0" Margin="4">
+                <DataGrid x:Name="StepTrimGrid"
+                          IsReadOnly="True"
+                          HeadersVisibility="All"
+                          RowHeaderWidth="25"
+                          ScrollViewer.VerticalScrollBarVisibility="Disabled"
+                          ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                    <DataGrid.RowHeaderTemplate>
+                        <DataTemplate>
+                            <TextBlock Text="{Binding Number}" HorizontalAlignment="Center" />
+                        </DataTemplate>
+                    </DataGrid.RowHeaderTemplate>
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Step"
+                                            Binding="{Binding Step, StringFormat=F1}"
+                                            Width="70">
+                            <DataGridTextColumn.ElementStyle>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="HorizontalAlignment" Value="Right" />
+                                </Style>
+                            </DataGridTextColumn.ElementStyle>
+                        </DataGridTextColumn>
+                        <DataGridTextColumn Header="Trim"
+                                            Binding="{Binding Trim}"
+                                            Width="70">
+                            <DataGridTextColumn.ElementStyle>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="HorizontalAlignment" Value="Right" />
+                                </Style>
+                            </DataGridTextColumn.ElementStyle>
+                        </DataGridTextColumn>
+                    </DataGrid.Columns>
+                </DataGrid>
+            </StackPanel>
 
-            <TextBox x:Name="DisplayText"
-               Width="900"
-               Height="150"
-               Margin="4"
-               AcceptsReturn="True"
-               IsReadOnly="True"
-               TextWrapping="Wrap"
-               VerticalScrollBarVisibility="Auto"
-               HorizontalScrollBarVisibility="Disabled" />
+            <StackPanel Grid.Column="1" Margin="4">
 
-            <Button Content="CONTINUE"
-                    Width="120"
-                    Margin="4"
-                    Click="Continue" />
+                <ScottPlot:WpfPlot x:Name="PlotView"
+                             Width="900"
+                             Height="550"
+                             Margin="4" />
 
-        </StackPanel>
+                <TextBox x:Name="DisplayText"
+                   Width="900"
+                   Height="150"
+                   Margin="4"
+                   AcceptsReturn="True"
+                   IsReadOnly="True"
+                   TextWrapping="Wrap"
+                   VerticalScrollBarVisibility="Auto"
+                   HorizontalScrollBarVisibility="Disabled" />
+
+                <Button Content="CONTINUE"
+                        Width="120"
+                        Margin="4"
+                        Click="Continue" />
+
+            </StackPanel>
+        </Grid>
     </ScrollViewer>
 </Page>

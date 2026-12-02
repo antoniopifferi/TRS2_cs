@@ -3,6 +3,8 @@ using System;
 using System.Threading;
 using System.Windows;
 using TRS2;
+using System.IO;
+using System.Globalization;
 
 namespace TRS2 {
     public abstract class Step {
@@ -40,23 +42,32 @@ namespace TRS2 {
                 SetVel((double) delta / (Set.Spc.TimeMeas * Set.Loop[loop].Num));
             else
                 SetVel(Set.Step[iS].Freq);
+            ShowPos(Actual);
             Display.Text("SUCCESS");
         }
 
         public void Move(long goal, bool wait = false) {
             if (Moving) throw new InvalidOperationException("Step is already moving");
             goal = Math.Clamp(goal, Set.Step[iS].MinHw, Set.Step[iS].MaxHw);
-            if (Actual == goal) return;
+            long current = Actual;
+            ShowPos(current);
+            if (current == goal) return;
             Goal = goal;
             var cts = new CancellationTokenSource();
             cancellation = cts;
             movement = Task.Run(() => {
                 try {
                     lock (io) MoveDev(goal);
-                    while (!cts.IsCancellationRequested && Actual != goal)
+                    long pos = Actual;
+                    ShowPos(pos);
+                    while (!cts.IsCancellationRequested && pos != goal) {
                         Thread.Sleep(20);
+                        pos = Actual;
+                        ShowPos(pos);
+                    }
                 }
                 finally {
+                    ShowPos(Actual);
                     cts.Dispose();
                 }
             });
@@ -84,6 +95,12 @@ namespace TRS2 {
             lock (io) SetVelDev(FreqActual);
         }
 
+        // Show the position in user units (hardware steps / Factor) in the Display page
+        private void ShowPos(long pos) {
+            double factor = Set.Step[iS].Factor;
+            Display.Step(iS, factor != 0 ? pos / factor : pos);
+        }
+
         public int CalcGoal() {
             return _stop[Set.Loop[Set.Step[iS].Loop].Actual];
         }
@@ -109,8 +126,46 @@ namespace TRS2 {
             }
             else
             {
-                // Load positions from file
-                // Implementation omitted for brevity
+                if (!File.Exists(pathPos)) throw new FileNotFoundException("Error Loading File Position", pathPos);
+                bool setHome = false;
+                int numRead = 0;
+                int? pendingStop = null;
+
+                foreach (string row in File.ReadLines(pathPos))
+                {
+                    string[] fields = row.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+                    if (fields.Length < 2) continue;
+                    if (!int.TryParse(fields[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out int label))
+                        throw new InvalidDataException($"Invalid position label in {pathPos}: {fields[0]}");
+                    if (!double.TryParse(fields[1], NumberStyles.Float, CultureInfo.InvariantCulture, out double firstPos))
+                        throw new InvalidDataException($"Invalid position in {pathPos}: {fields[1]}");
+
+                    if (label == l.Home && !setHome)
+                    {
+                        _home = (int)(firstPos * s.Factor + 0.5);
+                        setHome = true;
+                    }
+
+                    for (int il = 0; il < l.Num; il++)
+                    {
+                        if (label != l.First + il * l.Delta) continue;
+                        _start[il] = (int)(firstPos * s.Factor + 0.5);
+                        numRead++;
+                        if (pendingStop is int stop && il > 0) _stop[il - 1] = stop;
+                        pendingStop = null;
+
+                        if (fields.Length > 2)
+                        {
+                            if (!double.TryParse(fields[2], NumberStyles.Float, CultureInfo.InvariantCulture, out double secondPos))
+                                throw new InvalidDataException($"Invalid position in {pathPos}: {fields[2]}");
+                            _stop[il] = (int)(secondPos * s.Factor + 0.5);
+                        }
+                        else
+                            pendingStop = _start[il];
+                    }
+                }
+
+                if (numRead < l.Num - 1) throw new InvalidDataException("Error: Not Enough Points on File Pos");
             }
             Display.Text($"Passed");
         }
@@ -194,18 +249,13 @@ namespace TRS2 {
 //        fclose(fpos);
 //        if (numread < (num - 1)) { Failure("Error: Not Enough Points on File Pos"); return; }
 //    }
-//    if ((P.Step[Step].Type == NEWP) && (P.Step[Step].Axis == AXIS1))
-//    {
-//        for (il = 0; il < num; il++)
-//            P.Step[Step].Start[il] -= P.Step[Step].Home;
-//        P.Step[Step].Home = 0;
-//    }
-//    P.Step[Step].Delta = P.Step[Step].Stop[num - 1] - P.Step[Step].Start[0];
 //    P.Step[Step].Actual = P.Step[Step].Home;
 //    sprintf(message, "Home=%ld  ", P.Step[Step].Home);
 //    SetCtrlVal(hDisplay, DISPLAY_MESSAGE, message);
 //    Passed();
 //}
+
+
 
 
 

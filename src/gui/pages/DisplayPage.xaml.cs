@@ -1,11 +1,21 @@
-﻿using ScottPlot.Plottables;
+﻿using CommunityToolkit.Mvvm.ComponentModel;
+using ScottPlot.Plottables;
 using System;
 using System.Windows.Controls;
 
 namespace TRS2
 {
+    // row of Step/Trim table (WPF binding needs properties: [ObservableProperty] generates them)
+    public partial class StepTrimRow(int number) : ObservableObject {
+        public int Number { get; } = number;
+        [ObservableProperty] private double step;
+        [ObservableProperty] private int trim;
+    }
+
     public partial class DisplayPage : Page
     {
+        private readonly StepTrimRow[] rows = [.. Enumerable.Range(1, Konst.MAX_STEP).Select(i => new StepTrimRow(i))];
+
         private double[] x = [];
         private readonly double[][] y = new double[Konst.MAX_CURVE][];
         private readonly Scatter?[] points = new Scatter?[Konst.MAX_CURVE];
@@ -36,9 +46,13 @@ namespace TRS2
         {
             InitializeComponent();
 
+            StepTrimGrid.ItemsSource = rows;
+
             Display.InitRequested += InitDisplay;
             Display.Updated += UpdatePlot;
             Display.TextRequested += AddText;
+            Display.StepUpdated += UpdateStep;
+            Display.TrimUpdated += UpdateTrim;
         }
 
         private void InitDisplay()
@@ -154,6 +168,9 @@ namespace TRS2
             DisplayText.AppendText(appendNewLine ? text + Environment.NewLine : text);
             DisplayText.ScrollToEnd();
         }
+
+        private void UpdateStep(int i, double value) => Dispatcher.BeginInvoke(() => rows[i].Step = value);
+        private void UpdateTrim(int i, int value) => Dispatcher.BeginInvoke(() => rows[i].Trim = value);
 
         private void Continue(object sender, System.Windows.RoutedEventArgs e)
         {

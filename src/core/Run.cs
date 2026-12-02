@@ -36,9 +36,7 @@ namespace TRS2
             }
             for (int iL = 0; iL < Konst.MAX_LOOP; iL++)
             {
-
-                if (iL == Set.Loop[iL].Num - 1) newloop[iL] = true;
-                else newloop[iL] = firstloop[iL + 1];
+                newloop[iL] = iL == 0 ? true : firstloop[iL - 1];
             }
             Action.Oscill = false;
             Action.Save = Set.Store.Save;
@@ -49,7 +47,8 @@ namespace TRS2
             Action.displayPlot = true;
             for(int iS = 0; iS < Konst.MAX_STEP; iS++)
             {
-                Action.moveStep[iS] = (step[iS] != null) && newloop[Set.Step[iS].Loop];
+                int loop = Set.Step[iS].Loop;
+                Action.moveStep[iS] = step[iS] != null && loop >= 0 && loop < Konst.MAX_LOOP && newloop[loop];
             }
         }
 

@@ -8,7 +8,7 @@ namespace TRS2 {
         public readonly TypeData[] Archive;
         public readonly TypeData[] Temp;
 
-        public Memory<TypeData> Slice;
+        public Memory<TypeData> Slice; // current slice of data for plotting, either from the ring buffer or the archive
 
         public readonly int NumBins; // number of bins for a single detector/histogram
         public readonly int NumPages; // number of detectors/histograms per acquisition
