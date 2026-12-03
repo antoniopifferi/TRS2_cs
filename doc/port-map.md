@@ -1,0 +1,70 @@
+# TRS → TRS2 port map
+
+C functions refer to `TRS/SOURCES/Measure.c` unless noted. Status: `todo` · `partial` · `ported` (simulators) · `hw` (tested on hardware) · `skip` (not planned).
+Devices kept: steppers **MICRO**, **TEST**; acquisition **SWAB** (Swabian Time Tagger), **TEST**. Others are `skip` until needed. *(To confirm.)*
+
+## Main flow
+| C | C# | Status | Notes |
+|---|---|---|---|
+| `Measure`, `KernelGen` | `Run.Measure` | partial | |
+| `SetLoopActual`, `CalcLoopIndex` | `Run.loopGet` | partial | loop `Invert` (`InvertIndex`) not yet |
+| `DecideAction` | `Run.decideAction` + `Run.Action` | partial | see action table below |
+| `Oscilloscope`, `RunOscilloscope` | `Run.Oscill` | partial | no Abort yet |
+| `RunDoStep`, `DoStep` | `Run.Step` | todo | phase 3 |
+| `GetCommand` (Continue/Abort) | `Set.Display.Continue`, Abort | partial | make flags `volatile`; add Abort |
+| `CompleteParmS` | `Set` | partial | |
+| `CloseMeasure` | end of `Run.Measure` | partial | steppers never closed |
+| `InitBreak` | | todo | breaks with oscilloscope |
+| `CheckJump` | | todo | decide if needed |
+
+## Action flags (`DecideAction`)
+| C flag | C# | Status |
+|---|---|---|
+| `MoveStep`, `WaitStep` | `Action.moveStep` (+ `waitStep`) | partial: sequential only, no multi-step |
+| `StartCont`, `WaitCont` | | todo |
+| `Trim` | | todo (phase 4) |
+| `Break` | | todo |
+| `SpcTime`, `SpcReset`, `SpcStop`, `SpcOut`, `WaitEnd` | `startSpc`, `stopSpc` | partial |
+| `DataSave` | `Action.Save` | partial |
+| `DisplayPlot`, `DisplayRoi`, `DisplayStatus` | `displayPlot` | partial |
+| `CheckJump`, `DoJump` | | todo / decide |
+| `WaitChrono` | | todo / decide |
+| `MoveSwitch`, `StartSync`/`StopSync`, `StartOma`/`StopOma`, `Ophir`, `StartAdc`/`WaitAdc`, `StartFlow`/`StopFlow`/`SpcFlow`, `*Mamm*`, `ScReInit.*`, `SwabNewFile`, `ReconsPy`, `NewFrame`, `ReadUIR` | | skip / decide |
+
+## Step
+| C | C# | Status | Notes |
+|---|---|---|---|
+| `InitStep`, `CloseStep` | `Step.Init`, `Step.Close` | partial | `Close` never called |
+| `InitPos` | `Step.InitPos` | ported | |
+| `DefineHome` | | todo | |
+| `CalcGoal` | `Step.CalcGoal` | partial | loop invert missing |
+| `MoveStep`, `WaitStep`, `WaitPos` | `Step.Go`, `Step.WaitPos`, `Step.Move` | todo | phase 1: replace current Task-based `Move` |
+| `StopStep`, `TellPos`, `SetVel` | `Step.Stop`, `Step.Tell`, `Step.SetVel` | partial | `Stop` must end with `Tell` |
+| `StartCont`, `WaitCont` | | todo | speed per loop; `CONT_STEP` / `CONT_RANGE` |
+| — | `Step.Estimate` | todo | new: position from time |
+| `*Micro` (`InitMicro`, `MoveMicro`, `TalkMicro`, ...) | `StepMicro` | partial | check `goal - 1` for negative goals on hw |
+| other devices (`*Newp`, `*Tio`, `*Pi`, `*Standa`, `*Ard`, `*Cham`, `*Esp300`, `*Pwm`, `*Mono`, ...) | | skip | |
+
+## Spc
+| C | C# | Status | Notes |
+|---|---|---|---|
+| `SpcInit`, `SpcClose`, `SpcReset`, `SpcTime`, `SpcStop`, `SpcWait`, `SpcOut`, `SpcGet` | `Spc` | partial | |
+| `*Swab` (`InitSwab`, `GetDataSwab`, `StartSwab`, ...) | `SpcSwab` | partial | |
+| `WaitEnd`, `WaitCount` | | todo | wait types: time, delay, spc, count, pos |
+| `CalcArea`, `CalcWidth`, `GetRange` | | todo | needed by Trim |
+| other boards (`*Spc300`, `*Spcm`, `*Mharp`, `*Hydra`, `*TH260`, `*SC1000`, `*Spad`, `*Nirs`, `*Luca`, ...) | | skip | |
+
+## Trim (phase 4)
+| C | C# | Status | Notes |
+|---|---|---|---|
+| `InitTrim` | `Trim.Init` | todo | C bug: `numread` incremented for every loop value; "not enough points" check is inside the read loop |
+| `AutoTrim` | `Trim.Auto` | todo | several commented "patch" variants for the CONT end; rewrite cleanly with `Go/Stop/WaitPos` |
+| `CheckTrimGoal` | `Trim.Check` | todo | `TARGET_AREAWIDTH`: dangling `else` in the nested `if` — check intended logic |
+| `SaveTrim` | `Trim.Save` | todo | |
+
+## Data and display
+| C | C# | Status | Notes |
+|---|---|---|---|
+| `InitMem`, `CloseMem`, `DataCopy` | `Data` | partial | |
+| `InitDataFile`, `DataSave`, `CompileHeader`, `CloseDataFile` | `Store` | partial | decide: keep the C file format for existing analysis tools? |
+| `InitDisplay`, `DisplayPlot`, `DisplayRoi`, `DisplayStatus` | `Display` + `DisplayPage` | partial | |

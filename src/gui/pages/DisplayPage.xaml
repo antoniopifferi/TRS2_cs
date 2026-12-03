@@ -17,8 +17,34 @@
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
 
-            <!-- Left panel: actual Step position and Trim status -->
+            <!-- Left panel: actual Loop counters, Step position and Trim status -->
             <StackPanel Grid.Column="0" Margin="4">
+                <DataGrid x:Name="LoopGrid"
+                          HorizontalAlignment="Left"
+                          Margin="0,0,0,8"
+                          IsReadOnly="True"
+                          HeadersVisibility="All"
+                          RowHeaderWidth="25"
+                          ScrollViewer.VerticalScrollBarVisibility="Disabled"
+                          ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                    <DataGrid.RowHeaderTemplate>
+                        <DataTemplate>
+                            <TextBlock Text="{Binding Item.Number, RelativeSource={RelativeSource AncestorType=DataGridRow}}" HorizontalAlignment="Center" />
+                        </DataTemplate>
+                    </DataGrid.RowHeaderTemplate>
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Loop"
+                                            Binding="{Binding Actual}"
+                                            Width="70">
+                            <DataGridTextColumn.ElementStyle>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="HorizontalAlignment" Value="Right" />
+                                </Style>
+                            </DataGridTextColumn.ElementStyle>
+                        </DataGridTextColumn>
+                    </DataGrid.Columns>
+                </DataGrid>
+
                 <DataGrid x:Name="StepTrimGrid"
                           IsReadOnly="True"
                           HeadersVisibility="All"
@@ -27,7 +53,7 @@
                           ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                     <DataGrid.RowHeaderTemplate>
                         <DataTemplate>
-                            <TextBlock Text="{Binding Number}" HorizontalAlignment="Center" />
+                            <TextBlock Text="{Binding Item.Number, RelativeSource={RelativeSource AncestorType=DataGridRow}}" HorizontalAlignment="Center" />
                         </DataTemplate>
                     </DataGrid.RowHeaderTemplate>
                     <DataGrid.Columns>

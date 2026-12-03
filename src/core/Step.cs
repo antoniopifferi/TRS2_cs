@@ -46,11 +46,10 @@ namespace TRS2 {
             Display.Text("SUCCESS");
         }
 
-        public void Move(long goal, bool wait = false) {
+        public void Move(long goal, bool wait = false, bool status = false) {
             if (Moving) throw new InvalidOperationException("Step is already moving");
             goal = Math.Clamp(goal, Set.Step[iS].MinHw, Set.Step[iS].MaxHw);
             long current = Actual;
-            ShowPos(current);
             if (current == goal) return;
             Goal = goal;
             var cts = new CancellationTokenSource();
@@ -59,15 +58,13 @@ namespace TRS2 {
                 try {
                     lock (io) MoveDev(goal);
                     long pos = Actual;
-                    ShowPos(pos);
+                    //ShowPos(pos);
                     while (!cts.IsCancellationRequested && pos != goal) {
                         Thread.Sleep(20);
                         pos = Actual;
-                        ShowPos(pos);
                     }
                 }
                 finally {
-                    ShowPos(Actual);
                     cts.Dispose();
                 }
             });

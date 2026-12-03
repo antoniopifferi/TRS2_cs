@@ -62,6 +62,7 @@ namespace TRS2
                 else {
                     Set.Loop[iL].Actual = 0;
                 }
+                Display.Loop(iL, Set.Loop[iL].Actual);
             }
         }
 
@@ -115,7 +116,7 @@ namespace TRS2
                 for (int iS = 0; iS < Konst.MAX_STEP; iS++)
                     if (Action.moveStep[iS])
                     {
-                        step[iS]?.Move(step[iS].CalcGoal(), true);
+                        step[iS]?.Move(step[iS].CalcGoal(), true, true);
                     }
 
                 if (Action.Oscill) Oscill();

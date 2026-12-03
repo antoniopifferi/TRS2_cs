@@ -12,9 +12,16 @@ namespace TRS2
         [ObservableProperty] private int trim;
     }
 
+    // row of Loop table
+    public partial class LoopRow(int number) : ObservableObject {
+        public int Number { get; } = number;
+        [ObservableProperty] private int actual;
+    }
+
     public partial class DisplayPage : Page
     {
         private readonly StepTrimRow[] rows = [.. Enumerable.Range(1, Konst.MAX_STEP).Select(i => new StepTrimRow(i))];
+        private readonly LoopRow[] loopRows = [.. Enumerable.Range(1, Konst.MAX_LOOP).Select(i => new LoopRow(i))];
 
         private double[] x = [];
         private readonly double[][] y = new double[Konst.MAX_CURVE][];
@@ -47,12 +54,14 @@ namespace TRS2
             InitializeComponent();
 
             StepTrimGrid.ItemsSource = rows;
+            LoopGrid.ItemsSource = loopRows;
 
             Display.InitRequested += InitDisplay;
             Display.Updated += UpdatePlot;
             Display.TextRequested += AddText;
             Display.StepUpdated += UpdateStep;
             Display.TrimUpdated += UpdateTrim;
+            Display.LoopUpdated += UpdateLoop;
         }
 
         private void InitDisplay()
@@ -171,6 +180,7 @@ namespace TRS2
 
         private void UpdateStep(int i, double value) => Dispatcher.BeginInvoke(() => rows[i].Step = value);
         private void UpdateTrim(int i, int value) => Dispatcher.BeginInvoke(() => rows[i].Trim = value);
+        private void UpdateLoop(int i, int value) => Dispatcher.BeginInvoke(() => loopRows[i].Actual = value);
 
         private void Continue(object sender, System.Windows.RoutedEventArgs e)
         {

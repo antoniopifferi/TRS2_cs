@@ -7,6 +7,7 @@ namespace TRS2 {
         internal static event Action<string, bool>? TextRequested;
         internal static event Action<int, double>? StepUpdated;
         internal static event Action<int, int>? TrimUpdated;
+        internal static event Action<int, int>? LoopUpdated;
 
         public static void Init() {
             InitRequested?.Invoke();
@@ -22,5 +23,6 @@ namespace TRS2 {
 
         public static void Step(int i, double value) => StepUpdated?.Invoke(i, value);
         public static void Trim(int i, int value) => TrimUpdated?.Invoke(i, value);
+        public static void Loop(int i, int value) => LoopUpdated?.Invoke(i, value);
     }
 }

@@ -20,9 +20,6 @@
 - Prefer simple, uniform settings naming in SetData: use the `Data` suffix for nested GUI/settings types and singular property names for collections, such as `Loop`, `Step`, `Trim`, and `Roi`, while keeping separate non-Data runtime classes for machinery and analysis.
 - For WPF pages under src/gui/pages, use `UpdateSourceTrigger=LostFocus` for bindings to double-valued settings so users can type decimal values without per-keystroke conversion interfering.
 
-## Step Movement Behavior
-- For Step movement, start and return immediately, ensuring no other caller starts another movement before it finishes; completion should be waited for later. Prefer a simpler asynchronous/task-based design over unnecessary worker synchronization complexity when implementing this behavior.
-
 ## GUI Control Requirements
 - Create a reusable table-like group control for the GUI with the following specifications:
   - Fixed constant column count per instance
