@@ -10,7 +10,7 @@ Coding style: see `.github/copilot-instructions.md` (short, compact, public fiel
   Only this thread sends commands to hardware, so no locks are needed for commands.
 - **Background tasks** (`Workers.StartLongRunning`): acquisition readout, data saving, later the stepper position tracker.
   Errors are re-thrown on the worker with `Workers.ThrowIfFailed()`.
-- Flags written by the GUI and read by the worker are `volatile`.
+- Flags written by the GUI and read by the worker are `volatile`. `Run.Abort` (`public static volatile bool`) is cleared at the start of `Measure`, checked at each loop pass and in `Step.WaitPos`.
 - Display updates are throttled (a few Hz), independent of the acquisition rate.
 
 ## Main loop
@@ -24,12 +24,18 @@ No `Task` inside `Step`: the controller is already asynchronous, so starting a m
 | Method | Meaning | C original |
 |---|---|---|
 | `Go(goal)` | clamp to `MinHw/MaxHw`, store direction, send the command, return immediately | `MoveStep(Wait=FALSE)` |
-| `WaitPos(pos)` | poll until the position has **passed** `pos` in the move direction, or stalled (no change for ~2 step periods), or `Abort` | `WaitPos` |
-| `Move(goal)` | `Go(goal); WaitPos(goal);` | `MoveStep(Wait=TRUE)` |
-| `Stop()` | send stop, then `Tell()` (the motor decelerates) | `StopStep` |
+| `WaitPos(pos)` | poll every 20 ms until the position has **passed** `pos` in the move direction, or stalled (no change for max(2/`FreqActual`, 0.5 s): message on Display), or `Run.Abort` (then `Stop`) | `WaitPos` |
+| `Wait()` | `WaitPos(Goal)` | `WaitStep` |
+| `Move(goal)` | `Go(goal); Wait();` | `MoveStep(Wait=TRUE)` |
+| `Stop()` | send stop, `Dir = 0`, then `Tell()` (the motor decelerates) | `StopStep` |
 | `Tell()` | real position from the device, cached in public `Pos` and shown on the Display page | `TellPos` |
 | `SetVel(freq)` | set speed; set per motion (CONT, Trim), restore `Freq` afterwards | `SetVel` |
-| `Estimate(t)` | position from time: trapezoid profile (`FreqMin`, `FreqDelta`, `FreqActual`) from the last real `(t0, p0)` | new |
+| `Estimate(t)` | position from time: trapezoid profile (`FreqMin`, `FreqDelta`, `FreqActual`) from the last real `(t0, p0)` | new, phase 4 (with Trim) |
+
+Public fields: `Pos` (last real position, hardware steps), `Goal`, `Dir` (+1, -1, 0 = not moving), `FreqActual`.
+`Go` computes `Dir` from the cached `Pos`; if `Dir == 0` nothing is sent and `WaitPos` returns at once.
+The position is shown on the Display page only at the end of `WaitPos` and in `Stop`, not at every poll.
+Stepper `Mode`: `SINGLE` and `CONT` move and wait one at a time; `MULTI` steppers are started together and waited afterwards (C: `Mode != STEP_MULTI`). Real continuous motion (`StartCont`/`WaitCont`) is phase 2.
 
 Usage patterns:
 - Multi-step: `Go` for all steppers, then `WaitPos` for all.
@@ -41,9 +47,22 @@ Slow position readout (up to ~50 ms): use `Estimate(t)` for real-time decisions.
 Later (phase 5): a per-stepper tracker task polls `Tell` during motion (then `Go/Stop` need a lock on the port); fast acquisitions are timestamped and given positions afterwards by interpolation between real readings.
 Long-term: stepper pulses into a spare Time Tagger input for exact positions in the photon time base.
 
+Why no threads in `Step`: an earlier version ran each move in a `Task` with a `CancellationTokenSource`; it was replaced (Dec 2026) because only blocking moves were used, it had a dispose/cancel race, and polling for exact equality could hang forever.
+
 ## Spc (acquisition)
 Abstract `Spc` + devices (`SpcSwab`, `SpcTest`). For fast continuous scans: acquire continuously and split into time bins; no start/stop per acquisition.
 
 ## Phases
 0 Scope · 1 Core cleanup (Step API, flags, Close, errors) · 2 Measure parity with C (same settings → same data) · 3 Run.Step · 4 Trim · 5 Performance (tracker, continuous fast scans, background saving) · 6 Extras.
 Each phase: port → test with `StepTest`/`SpcTest` → test on hardware → update `port-map.md` → commit.
+
+## Status
+- Phase 1 partly done: Step API (`Go`/`WaitPos`/`Wait`/`Move`/`Stop`/`Tell`), `Run.Abort`, `MULTI` moves, steppers closed at end of `Measure`.
+- Open in phase 1: `Abort` in `Run.Oscill`; try/finally in `Measure` so devices are closed after an exception; GUI Abort button; `Set.Display.Continue` volatile.
+- To check on hardware: MICRO with negative goals (`MoveDev` sends `goal - 1`); a "stopped at" message on Display reveals it.
+- `.github/copilot-instructions.md` still has an old "Step Movement Behavior" section (task-based moves): to be deleted by hand (protected file).
+
+## Working method
+- One chat per task (e.g. "port AutoTrim"); first message: read `CLAUDE.md`, `doc/architecture.md`, `doc/port-map.md`.
+- Explain the C behaviour and agree a plan before porting; then implement, review the diff, test on simulators and hardware.
+- At the end of each task: update this file (decisions) and `port-map.md` (status), then commit.

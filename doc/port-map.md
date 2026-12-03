@@ -11,7 +11,7 @@ Devices kept: steppers **MICRO**, **TEST**; acquisition **SWAB** (Swabian Time T
 | `DecideAction` | `Run.decideAction` + `Run.Action` | partial | see action table below |
 | `Oscilloscope`, `RunOscilloscope` | `Run.Oscill` | partial | no Abort yet |
 | `RunDoStep`, `DoStep` | `Run.Step` | todo | phase 3 |
-| `GetCommand` (Continue/Abort) | `Set.Display.Continue`, Abort | partial | make flags `volatile`; add Abort |
+| `GetCommand` (Continue/Abort) | `Set.Display.Continue`, `Run.Abort` | partial | `Run.Abort` checked in the loop and in `WaitPos`; no GUI button yet; `Continue` not `volatile` |
 | `CompleteParmS` | `Set` | partial | |
 | `CloseMeasure` | end of `Run.Measure` | partial | steppers never closed |
 | `InitBreak` | | todo | breaks with oscilloscope |
@@ -20,7 +20,7 @@ Devices kept: steppers **MICRO**, **TEST**; acquisition **SWAB** (Swabian Time T
 ## Action flags (`DecideAction`)
 | C flag | C# | Status |
 |---|---|---|
-| `MoveStep`, `WaitStep` | `Action.moveStep` (+ `waitStep`) | partial: sequential only, no multi-step |
+| `MoveStep`, `WaitStep` | `Action.moveStep` | ported: `MULTI` steppers move together |
 | `StartCont`, `WaitCont` | | todo |
 | `Trim` | | todo (phase 4) |
 | `Break` | | todo |
@@ -34,12 +34,12 @@ Devices kept: steppers **MICRO**, **TEST**; acquisition **SWAB** (Swabian Time T
 ## Step
 | C | C# | Status | Notes |
 |---|---|---|---|
-| `InitStep`, `CloseStep` | `Step.Init`, `Step.Close` | partial | `Close` never called |
+| `InitStep`, `CloseStep` | `Step.Init`, `Step.Close` | ported | `Close` called at end of `Run.Measure` |
 | `InitPos` | `Step.InitPos` | ported | |
 | `DefineHome` | | todo | |
 | `CalcGoal` | `Step.CalcGoal` | partial | loop invert missing |
-| `MoveStep`, `WaitStep`, `WaitPos` | `Step.Go`, `Step.WaitPos`, `Step.Move` | todo | phase 1: replace current Task-based `Move` |
-| `StopStep`, `TellPos`, `SetVel` | `Step.Stop`, `Step.Tell`, `Step.SetVel` | partial | `Stop` must end with `Tell` |
+| `MoveStep`, `WaitStep`, `WaitPos` | `Step.Go`, `Step.WaitPos`, `Step.Wait`, `Step.Move` | ported | passed-goal or stall (max(2/freq, 0.5 s)) or `Run.Abort` |
+| `StopStep`, `TellPos`, `SetVel` | `Step.Stop`, `Step.Tell`, `Step.SetVel` | ported | |
 | `StartCont`, `WaitCont` | | todo | speed per loop; `CONT_STEP` / `CONT_RANGE` |
 | — | `Step.Estimate` | todo | new: position from time |
 | `*Micro` (`InitMicro`, `MoveMicro`, `TalkMicro`, ...) | `StepMicro` | partial | check `goal - 1` for negative goals on hw |
@@ -68,3 +68,13 @@ Devices kept: steppers **MICRO**, **TEST**; acquisition **SWAB** (Swabian Time T
 | `InitMem`, `CloseMem`, `DataCopy` | `Data` | partial | |
 | `InitDataFile`, `DataSave`, `CompileHeader`, `CloseDataFile` | `Store` | partial | decide: keep the C file format for existing analysis tools? |
 | `InitDisplay`, `DisplayPlot`, `DisplayRoi`, `DisplayStatus` | `Display` + `DisplayPage` | partial | |
+
+## Open points
+| Item | Phase | Notes |
+|---|---|---|
+| `Abort` in `Run.Oscill` | 1 | loop checks only `Continue` |
+| try/finally in `Run.Measure` | 1 | close steppers/spc/store after an exception |
+| GUI Abort button, `volatile` `Set.Display.Continue` | 1 | |
+| MICRO negative goals | hw | `StepMicro.MoveDev` sends `goal - 1`; check what `TellPos` reports |
+| `Step.Estimate(t)` | 4 | with Trim |
+| delete "Step Movement Behavior" in `.github/copilot-instructions.md` | — | by hand, protected file |

@@ -3,7 +3,7 @@
 C# (WPF, .NET 10) control programme for lab instrumentation, rewriting the ANSI C / LabWindows programme in repo `antoniopifferi/TRS`.
 
 Read before working:
-- `doc/architecture.md`: threading, Step/Spc design, phases. It takes precedence over the "Step Movement Behavior" section of `.github/copilot-instructions.md`.
+- `doc/architecture.md`: threading, Step/Spc design, phases.
 - `doc/port-map.md`: C function → C# class, status. Update it when a piece is ported or tested.
 - `.github/copilot-instructions.md`: coding style (short, compact, public fields, minimal checks).
 

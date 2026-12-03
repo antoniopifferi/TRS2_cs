@@ -9,6 +9,7 @@ namespace TRS2
 	public static class Run
 	{
         public static Data? data;
+        public static volatile bool Abort;     // set by the GUI, checked by the worker
         private static Spc? spc;
         private static Step?[] step=new Step?[Konst.MAX_STEP];
 
@@ -81,6 +82,7 @@ namespace TRS2
         }
 
         public static void Measure() {
+            Abort = false;
             Store.Init();
             data = new Data();
             spc = Set.Spc.Type switch {
@@ -109,15 +111,18 @@ namespace TRS2
 
             Display.Text("Measurement started");
             while (loop < Set.Loop[0].Num * Set.Loop[1].Num * Set.Loop[2].Num * Set.Loop[3].Num * Set.Loop[4].Num) {
+                if (Abort) break;
                 Display.Text("Loop " + loop + " started");
                 loopGet(loop);
                 decideAction();
 
                 for (int iS = 0; iS < Konst.MAX_STEP; iS++)
-                    if (Action.moveStep[iS])
-                    {
-                        step[iS]?.Move(step[iS].CalcGoal(), true, true);
+                    if (Action.moveStep[iS]) {
+                        step[iS]!.Go(step[iS]!.CalcGoal());
+                        if (Set.Step[iS].Mode != "MULTI") step[iS]!.Wait();
                     }
+                for (int iS = 0; iS < Konst.MAX_STEP; iS++)
+                    if (Action.moveStep[iS] && Set.Step[iS].Mode == "MULTI") step[iS]!.Wait();
 
                 if (Action.Oscill) Oscill();
                 if (Action.startSpc) spc?.Start(Set.Spc.TimeMeas);
@@ -134,6 +139,7 @@ namespace TRS2
                 loop++;
             }
 
+            for (int iS = 0; iS < Konst.MAX_STEP; iS++) step[iS]?.Close();
             spc?.Close();
             Store.Close();
             Display.Text("Measurement finished");

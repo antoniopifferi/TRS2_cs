@@ -1,30 +1,28 @@
-using ScottPlot.AxisLimitManagers;
 using System;
+using System.Diagnostics;
 using System.Threading;
-using System.Windows;
-using TRS2;
 using System.IO;
 using System.Globalization;
 
 namespace TRS2 {
+    // Stepper base class. No threads inside: the controller moves by itself, so Go() just sends the command.
+    // All calls come from the measurement (worker) thread, see doc/architecture.md.
     public abstract class Step {
         protected readonly int iS;
-        private readonly object io = new();
-        private Task? movement;
-        private CancellationTokenSource? cancellation;
-
         protected int[] _start;
         protected int[] _stop;
         protected int _home;
 
-        public bool Moving => movement is { IsCompleted: false };
-        public long Goal { get; private set; }
-        public double FreqActual { get; private set; }
-        public long Actual { get { lock (io) return TellPosDev(); } }
+        public long Pos;            // last position read from the device (hardware steps)
+        public long Goal;           // goal of the last Go()
+        public int Dir;             // direction of the last Go(): +1, -1, 0 = not moving
+        public double FreqActual;   // actual speed (steps/s)
 
         // Constants
         const string POS_DIR = "POS";
         const string POS_EXT = ".pos";
+        const int POLL_MS = 20;         // polling interval in WaitPos
+        const double STALL_MIN = 0.5;   // s, minimum time without movement before WaitPos gives up
 
         protected Step(int index) { iS = index; }
 
@@ -36,60 +34,59 @@ namespace TRS2 {
             Display.Text($"initialising STEP {iS + 1} ({Set.Step[iS].Type})...", false);
             int loop = Set.Step[iS].Loop;
             int delta = _stop[Set.Loop[loop].Num - 1] - _start[0];
-
-            lock (io) InitDev();
+            InitDev();
             if (Set.Step[iS].Mode == "CONT" && Set.Spc.TimeMeas > 0)
                 SetVel((double) delta / (Set.Spc.TimeMeas * Set.Loop[loop].Num));
             else
                 SetVel(Set.Step[iS].Freq);
-            ShowPos(Actual);
+            ShowPos(Tell());
             Display.Text("SUCCESS");
         }
 
-        public void Move(long goal, bool wait = false, bool status = false) {
-            if (Moving) throw new InvalidOperationException("Step is already moving");
-            goal = Math.Clamp(goal, Set.Step[iS].MinHw, Set.Step[iS].MaxHw);
-            long current = Actual;
-            if (current == goal) return;
-            Goal = goal;
-            var cts = new CancellationTokenSource();
-            cancellation = cts;
-            movement = Task.Run(() => {
-                try {
-                    lock (io) MoveDev(goal);
-                    long pos = Actual;
-                    //ShowPos(pos);
-                    while (!cts.IsCancellationRequested && pos != goal) {
-                        Thread.Sleep(20);
-                        pos = Actual;
-                    }
-                }
-                finally {
-                    cts.Dispose();
-                }
-            });
-            if (wait) Wait();
+        // Start the movement and return immediately (C: MoveStep with Wait=FALSE)
+        public void Go(long goal) {
+            Goal = Math.Clamp(goal, Set.Step[iS].MinHw, Set.Step[iS].MaxHw);
+            Dir = Math.Sign(Goal - Pos);
+            if (Dir != 0) MoveDev(Goal);
         }
 
-        public void Wait() {
-            movement?.GetAwaiter().GetResult();
+        // Wait until the position has passed pos in the direction of movement, or the motor stalls, or Run.Abort (C: WaitPos)
+        public void WaitPos(long pos) {
+            if (Dir == 0) return;
+            double stall = Math.Max(2 / Math.Max(FreqActual, 1), STALL_MIN);
+            long last = Tell();
+            long t0 = Stopwatch.GetTimestamp();
+            while (Dir > 0 ? Pos < pos : Pos > pos) {
+                if (Run.Abort) { Stop(); return; }
+                Thread.Sleep(POLL_MS);
+                if (Tell() != last) { last = Pos; t0 = Stopwatch.GetTimestamp(); }
+                else if (Stopwatch.GetElapsedTime(t0).TotalSeconds > stall) { Display.Text($"STEP {iS + 1} stopped at {Pos}, waiting for {pos}"); break; }
+            }
+            ShowPos(Pos);
         }
+
+        public void Wait() { WaitPos(Goal); }
+
+        // Move and wait (C: MoveStep with Wait=TRUE)
+        public void Move(long goal) { Go(goal); Wait(); }
 
         public void Stop() {
-            if (!Moving) return;
-            cancellation!.Cancel();
-            lock (io) StopDev();
-            Wait();
+            StopDev();
+            Dir = 0;
+            ShowPos(Tell());
         }
 
         public void Close() {
-            Stop();
-            lock (io) CloseDev();
+            StopDev();
+            CloseDev();
         }
+
+        // Read the position from the device and keep it in Pos
+        public long Tell() { Pos = TellPosDev(); return Pos; }
 
         public void SetVel(double freq) {
             FreqActual = Math.Abs(freq);
-            lock (io) SetVelDev(FreqActual);
+            SetVelDev(FreqActual);
         }
 
         // Show the position in user units (hardware steps / Factor) in the Display page
