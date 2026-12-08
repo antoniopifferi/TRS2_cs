@@ -88,6 +88,7 @@ namespace TRS2
             spc = Set.Spc.Type switch {
                 "TEST" => new SpcTest(),
                 "SWAB" => new SpcSwab(),
+                "DOS" => new SpcDos(),
                 "NONE" => null
             };
 

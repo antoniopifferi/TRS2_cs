@@ -11,6 +11,7 @@ namespace TRS2 {
         public TrimPage TrimPage;
         public DisplayPage DisplayPage;
         public SwabPage SwabPage;
+        public DosPage DosPage;
 
         public MainWindow() {
             InitializeComponent();
@@ -20,6 +21,7 @@ namespace TRS2 {
             TrimPage = new();
             DisplayPage = new();
             SwabPage = new();
+            DosPage = new();
             LoadSetFile(Konst.FILE_SET);
 
             // IMPORTANT: Connect pages to the global Set object
@@ -27,6 +29,7 @@ namespace TRS2 {
             StepPage.DataContext = Set;
             TrimPage.DataContext = Set;
             SwabPage.DataContext = Set;
+            DosPage.DataContext = Set;
 
             MainFrame.Navigate(ParmPage);
         }
@@ -54,6 +57,10 @@ namespace TRS2 {
 
         private void OpenSwabPage(object sender, RoutedEventArgs e) {
             MainFrame.Navigate(SwabPage);
+        }
+
+        private void OpenDosPage(object sender, RoutedEventArgs e) {
+            MainFrame.Navigate(DosPage);
         }
 
         private void SaveSet(object sender, RoutedEventArgs e) {
@@ -87,6 +94,7 @@ namespace TRS2 {
             StepPage.DataContext = Set;
             TrimPage.DataContext = Set;
             SwabPage.DataContext = Set;
+            DosPage.DataContext = Set;
         }
 
         private void RunOscilloscope(object sender, RoutedEventArgs e) {

@@ -5,6 +5,14 @@ namespace TRS2 {
         // members of Set
         public SpcData Spc { get; set; } = new();
         public SwabData Swab { get; set; } = new();
+        public DosData[] Dos { get; set; } = {
+            new("Rho", "cm") { Value = 2.0 },
+            new("Mua", "cm-1") { Value = 0.1 },
+            new("Mus", "cm-1") { Value = 10.0 },
+            new("Power", "mW") { Value = 1.0 },
+            new("Responsivity", "mm2 sr") { Value = 1.0 },
+            new("Lambda", "nm") { Value = 800.0 },
+        };
         public StoreData Store { get; set; } = new();
         public DisplayData Display { get; set; } = new();
         public LoopData[] Loop { get; set; } = CreateArray(Konst.MAX_LOOP, i => new LoopData(i + 1));
@@ -59,6 +67,15 @@ namespace TRS2 {
                         Set.Spc.NumDet = Set.Swab.Setting.Count(s => s.Type == "SIGN");
                 }
             }
+        }
+
+        public partial class DosData {
+            public DosData(string param, string unit) { Param = param; Unit = unit; }
+            public string Param { get; }
+            public string Unit { get; }
+            public double Value { get; set; }
+            public string File { get; set; } = string.Empty;
+            public int Loop { get; set; } = -1;
         }
 
         public partial class RoiData {

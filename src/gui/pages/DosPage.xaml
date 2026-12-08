@@ -1,0 +1,24 @@
+<Page x:Class="TRS2.DosPage"
+      xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+      xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+      xmlns:local="clr-namespace:TRS2"
+      mc:Ignorable="d"
+      Title="DosPage">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" CanContentScroll="False">
+        <GroupBox Header="Dos" Margin="4" HorizontalAlignment="Left">
+            <DataGrid ItemsSource="{Binding Dos}" AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False" HeadersVisibility="Column" GridLinesVisibility="All" ScrollViewer.VerticalScrollBarVisibility="Disabled" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                <DataGrid.Columns>
+                    <DataGridTextColumn Header="Param" Binding="{Binding Param}" IsReadOnly="True" Width="110" />
+                    <DataGridTextColumn Header="Value" Binding="{Binding Value, UpdateSourceTrigger=LostFocus}" Width="90" />
+                    <DataGridTextColumn Header="Unit" Binding="{Binding Unit}" IsReadOnly="True" Width="80" />
+                    <DataGridTextColumn Header="File" Binding="{Binding File, UpdateSourceTrigger=PropertyChanged}" Width="130" />
+                    <DataGridTemplateColumn Header="Loop" Width="85">
+                        <DataGridTemplateColumn.CellTemplate><DataTemplate><ComboBox SelectedValue="{Binding Loop, UpdateSourceTrigger=PropertyChanged}" SelectedValuePath="Tag"><ComboBoxItem Content="NONE" Tag="-1" /><ComboBoxItem Content="LOOP1" Tag="0" /><ComboBoxItem Content="LOOP2" Tag="1" /><ComboBoxItem Content="LOOP3" Tag="2" /><ComboBoxItem Content="LOOP4" Tag="3" /><ComboBoxItem Content="LOOP5" Tag="4" /></ComboBox></DataTemplate></DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                </DataGrid.Columns>
+            </DataGrid>
+        </GroupBox>
+    </ScrollViewer>
+</Page>

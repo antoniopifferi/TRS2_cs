@@ -54,6 +54,7 @@
                             <ComboBoxItem Content="NONE" />
                             <ComboBoxItem Content="TEST" />
                             <ComboBoxItem Content="SWAB" />
+                            <ComboBoxItem Content="DOS" />
                         </ComboBox>
                     </local:ParmRow>
                     <local:ParmRow Header="Wait">

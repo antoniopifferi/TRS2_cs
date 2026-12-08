@@ -30,6 +30,7 @@
             </MenuItem>
             <MenuItem Header="Device">
                 <MenuItem Header="Swab" Click="OpenSwabPage" />
+                <MenuItem Header="Dos" Click="OpenDosPage" />
             </MenuItem>
             <MenuItem Header="Action">
                 <MenuItem Header="Oscilloscope" Click="RunOscilloscope" />
