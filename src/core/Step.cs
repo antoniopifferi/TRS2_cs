@@ -19,7 +19,7 @@ namespace TRS2 {
         public double FreqActual;   // actual speed (steps/s)
 
         // Constants
-        const string POS_DIR = "POS";
+        static readonly string POS_DIR = Path.Combine(Konst.ROOT, "pos");
         const string POS_EXT = ".pos";
         const int POLL_MS = 20;         // polling interval in WaitPos
         const double STALL_MIN = 0.5;   // s, minimum time without movement before WaitPos gives up
@@ -104,7 +104,7 @@ namespace TRS2 {
             var s = Set.Step[iS];
             int loop = s.Loop;
             var l = Set.Loop[loop];
-            string pathPos = POS_DIR + "\\" + s.FileName + POS_EXT;
+            string pathPos = Path.Combine(POS_DIR, s.FileName + POS_EXT);
             _start = new int[l.Num];
             _stop = new int[l.Num];
 

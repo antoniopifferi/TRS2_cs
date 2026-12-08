@@ -1,0 +1,907 @@
+{
+  "Spc": {
+    "Wait": "SPC",
+    "TimeMeas": 0.1,
+    "TimeOscill": 0.01,
+    "NumBins": 1000,
+    "BinWidth": 10,
+    "NumBoard": 1,
+    "Type": "DOS",
+    "NumDet": 1
+  },
+  "Swab": {
+    "Type": "VIRTUAL",
+    "Meas": "HIST",
+    "Start": "SYNC",
+    "FilteredChannel": "SYNC",
+    "SaveTags": false,
+    "SplitFile": "NO",
+    "FileVirt": "C:\\Temp\\BBBBm0000.ttbin",
+    "FrequencyDivider": 0,
+    "FrequencyMultiplier": 0,
+    "Filter": false,
+    "Reverse": false,
+    "Setting": [
+      {
+        "Number": 1,
+        "Channel": "Channel01",
+        "Level": 0,
+        "Delay": 0,
+        "Deadtime": 0,
+        "Hysteresis": 0,
+        "Type": "NONE"
+      },
+      {
+        "Number": 2,
+        "Channel": "Channel02",
+        "Level": 0,
+        "Delay": 0,
+        "Deadtime": 0,
+        "Hysteresis": 0,
+        "Type": "NONE"
+      },
+      {
+        "Number": 3,
+        "Channel": "Channel03",
+        "Level": 0,
+        "Delay": 0,
+        "Deadtime": 0,
+        "Hysteresis": 0,
+        "Type": "NONE"
+      },
+      {
+        "Number": 4,
+        "Channel": "Channel04",
+        "Level": -0.1,
+        "Delay": 0,
+        "Deadtime": 0,
+        "Hysteresis": 0,
+        "Type": "SYNC"
+      },
+      {
+        "Number": 5,
+        "Channel": "Channel05",
+        "Level": -0.1,
+        "Delay": 0,
+        "Deadtime": 0,
+        "Hysteresis": 0,
+        "Type": "SIGN"
+      },
+      {
+        "Number": 6,
+        "Channel": "Channel06",
+        "Level": 0,
+        "Delay": 0,
+        "Deadtime": 0,
+        "Hysteresis": 0,
+        "Type": "NONE"
+      },
+      {
+        "Number": 7,
+        "Channel": "Channel07",
+        "Level": 0,
+        "Delay": 0,
+        "Deadtime": 0,
+        "Hysteresis": 0,
+        "Type": "NONE"
+      },
+      {
+        "Number": 8,
+        "Channel": "Channel08",
+        "Level": 0,
+        "Delay": 0,
+        "Deadtime": 0,
+        "Hysteresis": 0,
+        "Type": "NONE"
+      },
+      {
+        "Number": 9,
+        "Channel": "Channel09",
+        "Level": 0,
+        "Delay": 0,
+        "Deadtime": 0,
+        "Hysteresis": 0,
+        "Type": "NONE"
+      },
+      {
+        "Number": 10,
+        "Channel": "Channel10",
+        "Level": 0,
+        "Delay": 0,
+        "Deadtime": 0,
+        "Hysteresis": 0,
+        "Type": "NONE"
+      },
+      {
+        "Number": 11,
+        "Channel": "Channel11",
+        "Level": 0,
+        "Delay": 0,
+        "Deadtime": 0,
+        "Hysteresis": 0,
+        "Type": "NONE"
+      },
+      {
+        "Number": 12,
+        "Channel": "Channel12",
+        "Level": 0,
+        "Delay": 0,
+        "Deadtime": 0,
+        "Hysteresis": 0,
+        "Type": "NONE"
+      },
+      {
+        "Number": 13,
+        "Channel": "Channel13",
+        "Level": 0,
+        "Delay": 0,
+        "Deadtime": 0,
+        "Hysteresis": 0,
+        "Type": "NONE"
+      },
+      {
+        "Number": 14,
+        "Channel": "Channel14",
+        "Level": 0,
+        "Delay": 0,
+        "Deadtime": 0,
+        "Hysteresis": 0,
+        "Type": "NONE"
+      },
+      {
+        "Number": 15,
+        "Channel": "Channel15",
+        "Level": 0,
+        "Delay": 0,
+        "Deadtime": 0,
+        "Hysteresis": 0,
+        "Type": "NONE"
+      },
+      {
+        "Number": 16,
+        "Channel": "Channel16",
+        "Level": 0,
+        "Delay": 0,
+        "Deadtime": 0,
+        "Hysteresis": 0,
+        "Type": "NONE"
+      },
+      {
+        "Number": 17,
+        "Channel": "Channel17",
+        "Level": 0,
+        "Delay": 0,
+        "Deadtime": 0,
+        "Hysteresis": 0,
+        "Type": "NONE"
+      },
+      {
+        "Number": 18,
+        "Channel": "Channel18",
+        "Level": 0,
+        "Delay": 0,
+        "Deadtime": 0,
+        "Hysteresis": 0,
+        "Type": "NONE"
+      }
+    ]
+  },
+  "Dos": [
+    {
+      "Param": "Rho",
+      "Unit": "cm",
+      "Value": 2,
+      "File": "",
+      "Loop": -1
+    },
+    {
+      "Param": "Mua",
+      "Unit": "cm-1",
+      "Value": 0.1,
+      "File": "Abdomen",
+      "Loop": 4
+    },
+    {
+      "Param": "Mus",
+      "Unit": "cm-1",
+      "Value": 10,
+      "File": "",
+      "Loop": -1
+    },
+    {
+      "Param": "Power",
+      "Unit": "mW",
+      "Value": 1,
+      "File": "",
+      "Loop": -1
+    },
+    {
+      "Param": "Responsivity",
+      "Unit": "mm2 sr",
+      "Value": 0.1,
+      "File": "",
+      "Loop": -1
+    },
+    {
+      "Param": "Lambda",
+      "Unit": "nm",
+      "Value": 800,
+      "File": "",
+      "Loop": 4
+    }
+  ],
+  "Store": {
+    "Fdir": "C:\\Temp",
+    "Fext": "DAT",
+    "Prefix": "BBBBm",
+    "Tag": 0,
+    "Type": "BINARY",
+    "Save": true
+  },
+  "Display": {
+    "Continue": false
+  },
+  "Loop": [
+    {
+      "Number": 1,
+      "Home": 0,
+      "Num": 1,
+      "Actual": 0,
+      "FileBreak": "",
+      "Break": false,
+      "Invert": false,
+      "Cont": "NONE",
+      "First": 0,
+      "Last": 0,
+      "Delta": 1
+    },
+    {
+      "Number": 2,
+      "Home": 0,
+      "Num": 1,
+      "Actual": 0,
+      "FileBreak": "",
+      "Break": false,
+      "Invert": false,
+      "Cont": "NONE",
+      "First": 0,
+      "Last": 0,
+      "Delta": 1
+    },
+    {
+      "Number": 3,
+      "Home": 0,
+      "Num": 1,
+      "Actual": 0,
+      "FileBreak": "",
+      "Break": false,
+      "Invert": false,
+      "Cont": "NONE",
+      "First": 0,
+      "Last": 0,
+      "Delta": 1
+    },
+    {
+      "Number": 4,
+      "Home": 0,
+      "Num": 2,
+      "Actual": 1,
+      "FileBreak": "",
+      "Break": false,
+      "Invert": false,
+      "Cont": "NONE",
+      "First": 0,
+      "Last": 1,
+      "Delta": 1
+    },
+    {
+      "Number": 5,
+      "Home": 0,
+      "Num": 51,
+      "Actual": 50,
+      "FileBreak": "",
+      "Break": false,
+      "Invert": false,
+      "Cont": "NONE",
+      "First": 600,
+      "Last": 1100,
+      "Delta": 10
+    }
+  ],
+  "Step": [
+    {
+      "Number": 1,
+      "Type": "TEST",
+      "Com": 0,
+      "Axis": 1,
+      "Mode": "SINGLE",
+      "Sign": "POS",
+      "Loop": 4,
+      "Hold": "OFF",
+      "Lcd": "OFF",
+      "FileName": "",
+      "MinHw": -2147483648,
+      "MaxHw": 2147483647,
+      "FreqMin": 100,
+      "FreqMax": 100,
+      "Freq": 100,
+      "FreqDelta": 10,
+      "Factor": 1,
+      "Sort": false
+    },
+    {
+      "Number": 2,
+      "Type": "NONE",
+      "Com": 0,
+      "Axis": 1,
+      "Mode": "SINGLE",
+      "Sign": "POS",
+      "Loop": -1,
+      "Hold": "OFF",
+      "Lcd": "OFF",
+      "FileName": "",
+      "MinHw": -2147483648,
+      "MaxHw": 2147483647,
+      "FreqMin": 0,
+      "FreqMax": 0,
+      "Freq": 0,
+      "FreqDelta": 0,
+      "Factor": 1,
+      "Sort": false
+    },
+    {
+      "Number": 3,
+      "Type": "NONE",
+      "Com": 0,
+      "Axis": 1,
+      "Mode": "SINGLE",
+      "Sign": "POS",
+      "Loop": -1,
+      "Hold": "OFF",
+      "Lcd": "OFF",
+      "FileName": "",
+      "MinHw": -2147483648,
+      "MaxHw": 2147483647,
+      "FreqMin": 0,
+      "FreqMax": 0,
+      "Freq": 0,
+      "FreqDelta": 0,
+      "Factor": 1,
+      "Sort": false
+    },
+    {
+      "Number": 4,
+      "Type": "NONE",
+      "Com": 0,
+      "Axis": 1,
+      "Mode": "SINGLE",
+      "Sign": "POS",
+      "Loop": -1,
+      "Hold": "OFF",
+      "Lcd": "OFF",
+      "FileName": "",
+      "MinHw": -2147483648,
+      "MaxHw": 2147483647,
+      "FreqMin": 0,
+      "FreqMax": 0,
+      "Freq": 0,
+      "FreqDelta": 0,
+      "Factor": 1,
+      "Sort": false
+    },
+    {
+      "Number": 5,
+      "Type": "TEST",
+      "Com": 0,
+      "Axis": 1,
+      "Mode": "SINGLE",
+      "Sign": "POS",
+      "Loop": 3,
+      "Hold": "OFF",
+      "Lcd": "OFF",
+      "FileName": "",
+      "MinHw": -2147483648,
+      "MaxHw": 2147483647,
+      "FreqMin": 0,
+      "FreqMax": 0,
+      "Freq": 0,
+      "FreqDelta": 0,
+      "Factor": 1,
+      "Sort": false
+    },
+    {
+      "Number": 6,
+      "Type": "NONE",
+      "Com": 0,
+      "Axis": 1,
+      "Mode": "SINGLE",
+      "Sign": "POS",
+      "Loop": -1,
+      "Hold": "OFF",
+      "Lcd": "OFF",
+      "FileName": "",
+      "MinHw": -2147483648,
+      "MaxHw": 2147483647,
+      "FreqMin": 0,
+      "FreqMax": 0,
+      "Freq": 0,
+      "FreqDelta": 0,
+      "Factor": 1,
+      "Sort": false
+    },
+    {
+      "Number": 7,
+      "Type": "NONE",
+      "Com": 0,
+      "Axis": 1,
+      "Mode": "SINGLE",
+      "Sign": "POS",
+      "Loop": -1,
+      "Hold": "OFF",
+      "Lcd": "OFF",
+      "FileName": "",
+      "MinHw": -2147483648,
+      "MaxHw": 2147483647,
+      "FreqMin": 0,
+      "FreqMax": 0,
+      "Freq": 0,
+      "FreqDelta": 0,
+      "Factor": 1,
+      "Sort": false
+    },
+    {
+      "Number": 8,
+      "Type": "NONE",
+      "Com": 0,
+      "Axis": 1,
+      "Mode": "SINGLE",
+      "Sign": "POS",
+      "Loop": -1,
+      "Hold": "OFF",
+      "Lcd": "OFF",
+      "FileName": "",
+      "MinHw": -2147483648,
+      "MaxHw": 2147483647,
+      "FreqMin": 0,
+      "FreqMax": 0,
+      "Freq": 0,
+      "FreqDelta": 0,
+      "Factor": 1,
+      "Sort": false
+    },
+    {
+      "Number": 9,
+      "Type": "NONE",
+      "Com": 0,
+      "Axis": 1,
+      "Mode": "SINGLE",
+      "Sign": "POS",
+      "Loop": -1,
+      "Hold": "OFF",
+      "Lcd": "OFF",
+      "FileName": "",
+      "MinHw": -2147483648,
+      "MaxHw": 2147483647,
+      "FreqMin": 0,
+      "FreqMax": 0,
+      "Freq": 0,
+      "FreqDelta": 0,
+      "Factor": 1,
+      "Sort": false
+    },
+    {
+      "Number": 10,
+      "Type": "NONE",
+      "Com": 0,
+      "Axis": 1,
+      "Mode": "SINGLE",
+      "Sign": "POS",
+      "Loop": -1,
+      "Hold": "OFF",
+      "Lcd": "OFF",
+      "FileName": "",
+      "MinHw": -2147483648,
+      "MaxHw": 2147483647,
+      "FreqMin": 0,
+      "FreqMax": 0,
+      "Freq": 0,
+      "FreqDelta": 0,
+      "Factor": 1,
+      "Sort": false
+    }
+  ],
+  "Trim": [
+    {
+      "Number": 1,
+      "Step": -1,
+      "Loop": -1,
+      "Type": "CONT",
+      "Wait": "SPC",
+      "Target": "AREA",
+      "LowCps": 0,
+      "GoalCps": 0,
+      "HighCps": 0,
+      "Sign": "HIGHER",
+      "Roi": -1,
+      "Fraction": 0,
+      "Time": 0,
+      "Delta": 0,
+      "Num": 0,
+      "Scan": "RANGE",
+      "OnBreak": "BEFORE",
+      "Display": false,
+      "Status": false,
+      "Prompt": false,
+      "FileName": ""
+    },
+    {
+      "Number": 2,
+      "Step": -1,
+      "Loop": -1,
+      "Type": "CONT",
+      "Wait": "SPC",
+      "Target": "AREA",
+      "LowCps": 0,
+      "GoalCps": 0,
+      "HighCps": 0,
+      "Sign": "HIGHER",
+      "Roi": -1,
+      "Fraction": 0,
+      "Time": 0,
+      "Delta": 0,
+      "Num": 0,
+      "Scan": "RANGE",
+      "OnBreak": "BEFORE",
+      "Display": false,
+      "Status": false,
+      "Prompt": false,
+      "FileName": ""
+    },
+    {
+      "Number": 3,
+      "Step": -1,
+      "Loop": -1,
+      "Type": "CONT",
+      "Wait": "SPC",
+      "Target": "AREA",
+      "LowCps": 0,
+      "GoalCps": 0,
+      "HighCps": 0,
+      "Sign": "HIGHER",
+      "Roi": -1,
+      "Fraction": 0,
+      "Time": 0,
+      "Delta": 0,
+      "Num": 0,
+      "Scan": "RANGE",
+      "OnBreak": "BEFORE",
+      "Display": false,
+      "Status": false,
+      "Prompt": false,
+      "FileName": ""
+    },
+    {
+      "Number": 4,
+      "Step": -1,
+      "Loop": -1,
+      "Type": "CONT",
+      "Wait": "SPC",
+      "Target": "AREA",
+      "LowCps": 0,
+      "GoalCps": 0,
+      "HighCps": 0,
+      "Sign": "HIGHER",
+      "Roi": -1,
+      "Fraction": 0,
+      "Time": 0,
+      "Delta": 0,
+      "Num": 0,
+      "Scan": "RANGE",
+      "OnBreak": "BEFORE",
+      "Display": false,
+      "Status": false,
+      "Prompt": false,
+      "FileName": ""
+    },
+    {
+      "Number": 5,
+      "Step": -1,
+      "Loop": -1,
+      "Type": "CONT",
+      "Wait": "SPC",
+      "Target": "AREA",
+      "LowCps": 0,
+      "GoalCps": 0,
+      "HighCps": 0,
+      "Sign": "HIGHER",
+      "Roi": -1,
+      "Fraction": 0,
+      "Time": 0,
+      "Delta": 0,
+      "Num": 0,
+      "Scan": "RANGE",
+      "OnBreak": "BEFORE",
+      "Display": false,
+      "Status": false,
+      "Prompt": false,
+      "FileName": ""
+    },
+    {
+      "Number": 6,
+      "Step": -1,
+      "Loop": -1,
+      "Type": "CONT",
+      "Wait": "SPC",
+      "Target": "AREA",
+      "LowCps": 0,
+      "GoalCps": 0,
+      "HighCps": 0,
+      "Sign": "HIGHER",
+      "Roi": -1,
+      "Fraction": 0,
+      "Time": 0,
+      "Delta": 0,
+      "Num": 0,
+      "Scan": "RANGE",
+      "OnBreak": "BEFORE",
+      "Display": false,
+      "Status": false,
+      "Prompt": false,
+      "FileName": ""
+    },
+    {
+      "Number": 7,
+      "Step": -1,
+      "Loop": -1,
+      "Type": "CONT",
+      "Wait": "SPC",
+      "Target": "AREA",
+      "LowCps": 0,
+      "GoalCps": 0,
+      "HighCps": 0,
+      "Sign": "HIGHER",
+      "Roi": -1,
+      "Fraction": 0,
+      "Time": 0,
+      "Delta": 0,
+      "Num": 0,
+      "Scan": "RANGE",
+      "OnBreak": "BEFORE",
+      "Display": false,
+      "Status": false,
+      "Prompt": false,
+      "FileName": ""
+    },
+    {
+      "Number": 8,
+      "Step": -1,
+      "Loop": -1,
+      "Type": "CONT",
+      "Wait": "SPC",
+      "Target": "AREA",
+      "LowCps": 0,
+      "GoalCps": 0,
+      "HighCps": 0,
+      "Sign": "HIGHER",
+      "Roi": -1,
+      "Fraction": 0,
+      "Time": 0,
+      "Delta": 0,
+      "Num": 0,
+      "Scan": "RANGE",
+      "OnBreak": "BEFORE",
+      "Display": false,
+      "Status": false,
+      "Prompt": false,
+      "FileName": ""
+    },
+    {
+      "Number": 9,
+      "Step": -1,
+      "Loop": -1,
+      "Type": "CONT",
+      "Wait": "SPC",
+      "Target": "AREA",
+      "LowCps": 0,
+      "GoalCps": 0,
+      "HighCps": 0,
+      "Sign": "HIGHER",
+      "Roi": -1,
+      "Fraction": 0,
+      "Time": 0,
+      "Delta": 0,
+      "Num": 0,
+      "Scan": "RANGE",
+      "OnBreak": "BEFORE",
+      "Display": false,
+      "Status": false,
+      "Prompt": false,
+      "FileName": ""
+    },
+    {
+      "Number": 10,
+      "Step": -1,
+      "Loop": -1,
+      "Type": "CONT",
+      "Wait": "SPC",
+      "Target": "AREA",
+      "LowCps": 0,
+      "GoalCps": 0,
+      "HighCps": 0,
+      "Sign": "HIGHER",
+      "Roi": -1,
+      "Fraction": 0,
+      "Time": 0,
+      "Delta": 0,
+      "Num": 0,
+      "Scan": "RANGE",
+      "OnBreak": "BEFORE",
+      "Display": false,
+      "Status": false,
+      "Prompt": false,
+      "FileName": ""
+    }
+  ],
+  "Roi": [
+    {
+      "Number": 1,
+      "Low": 0,
+      "High": 4095
+    },
+    {
+      "Number": 2,
+      "Low": 0,
+      "High": 4095
+    },
+    {
+      "Number": 3,
+      "Low": 0,
+      "High": 4095
+    },
+    {
+      "Number": 4,
+      "Low": 0,
+      "High": 4095
+    },
+    {
+      "Number": 5,
+      "Low": 0,
+      "High": 4095
+    },
+    {
+      "Number": 6,
+      "Low": 0,
+      "High": 4095
+    },
+    {
+      "Number": 7,
+      "Low": 0,
+      "High": 4095
+    },
+    {
+      "Number": 8,
+      "Low": 0,
+      "High": 4095
+    },
+    {
+      "Number": 9,
+      "Low": 0,
+      "High": 4095
+    },
+    {
+      "Number": 10,
+      "Low": 0,
+      "High": 4095
+    },
+    {
+      "Number": 11,
+      "Low": 0,
+      "High": 4095
+    },
+    {
+      "Number": 12,
+      "Low": 0,
+      "High": 4095
+    },
+    {
+      "Number": 13,
+      "Low": 0,
+      "High": 4095
+    },
+    {
+      "Number": 14,
+      "Low": 0,
+      "High": 4095
+    },
+    {
+      "Number": 15,
+      "Low": 0,
+      "High": 4095
+    },
+    {
+      "Number": 16,
+      "Low": 0,
+      "High": 4095
+    },
+    {
+      "Number": 17,
+      "Low": 0,
+      "High": 4095
+    },
+    {
+      "Number": 18,
+      "Low": 0,
+      "High": 4095
+    },
+    {
+      "Number": 19,
+      "Low": 0,
+      "High": 4095
+    },
+    {
+      "Number": 20,
+      "Low": 0,
+      "High": 4095
+    },
+    {
+      "Number": 21,
+      "Low": 0,
+      "High": 4095
+    },
+    {
+      "Number": 22,
+      "Low": 0,
+      "High": 4095
+    },
+    {
+      "Number": 23,
+      "Low": 0,
+      "High": 4095
+    },
+    {
+      "Number": 24,
+      "Low": 0,
+      "High": 4095
+    },
+    {
+      "Number": 25,
+      "Low": 0,
+      "High": 4095
+    },
+    {
+      "Number": 26,
+      "Low": 0,
+      "High": 4095
+    },
+    {
+      "Number": 27,
+      "Low": 0,
+      "High": 4095
+    },
+    {
+      "Number": 28,
+      "Low": 0,
+      "High": 4095
+    },
+    {
+      "Number": 29,
+      "Low": 0,
+      "High": 4095
+    },
+    {
+      "Number": 30,
+      "Low": 0,
+      "High": 4095
+    },
+    {
+      "Number": 31,
+      "Low": 0,
+      "High": 4095
+    },
+    {
+      "Number": 32,
+      "Low": 0,
+      "High": 4095
+    }
+  ]
+}

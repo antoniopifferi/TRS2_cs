@@ -1,3 +1,6 @@
+using System;
+using System.IO;
+
 namespace TRS2 {
     public static class Konst {
         public const string AppName = "TRS2";
@@ -14,7 +17,9 @@ namespace TRS2 {
         public const double PLANCK = 6.62607015e-34; // J s
         public const double C_LIGHT = 2.99792458e8; // m/s
         public const int RAND_MAX = 32767;
-        public const string FILE_SET = "TRS2.json";
+        public static readonly string ROOT = FindRoot(); // TRS2_cs folder
+        public static readonly string FILE_SET = Path.Combine(ROOT, "set", "TRS2.json");
+        public static readonly string REPO_DIR = Path.Combine(ROOT, "repo"); // optical properties files for SpcDos (e.g. Abdomen.Mua)
         public const int HEAD_LEN = 256;
         public const int HEAD_VER_SUB_UNO = 1;
         public const int HEAD_VER_DUE = 2;
@@ -22,5 +27,12 @@ namespace TRS2 {
         public const int HEAD_IS_SUB = 0;
         public const int MAX_ACQ = 512; // max number of slots for acq (full slice) in ring array
         public const int MAX_CURVE = 16; // max number of curves in plot
+
+        // first folder above the exe (bin\...) that contains "set", i.e. TRS2_cs
+        private static string FindRoot() {
+            for (var d = new DirectoryInfo(AppContext.BaseDirectory); d != null; d = d.Parent)
+                if (Directory.Exists(Path.Combine(d.FullName, "set"))) return d.FullName;
+            return AppContext.BaseDirectory;
+        }
     }
 }

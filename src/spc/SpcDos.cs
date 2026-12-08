@@ -1,4 +1,8 @@
 using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Windows;
 using TypeData = System.UInt32; // 4 bytes
 
 namespace TRS2 {
@@ -6,9 +10,34 @@ namespace TRS2 {
     public class SpcDos : Spc {
         private double _seconds;
         private TypeData[] _staging = [];
+        private double[][] _val = []; // values of each Dos row: 1 value (Loop NONE) or one per loop step
 
+        // Each Dos row: Loop NONE -> Value; Loop + no File -> loop value; Loop + File -> value read from repo\File.Param
         protected override void InitDev() {
             _staging = new TypeData[Set.Spc.NumBins];
+            _val = new double[Set.Dos.Length][];
+            for (int i = 0; i < Set.Dos.Length; i++) {
+                var d = Set.Dos[i];
+                _val[i] = [d.Value];
+                if (d.Loop < 0) {
+                    if (d.File != "") { Error($"Dos {d.Param}: file {d.File} needs a Loop"); return; }
+                    continue;
+                }
+                var l = Set.Loop[d.Loop];
+                double[] val = new double[l.Num];
+                for (int il = 0; il < l.Num; il++) val[il] = l.First + il * l.Delta;
+                if (d.File != "") {
+                    string path = Path.Combine(Konst.REPO_DIR, d.File + "." + d.Param);
+                    if (!File.Exists(path)) { Error($"Dos {d.Param}: file {path} not found"); return; }
+                    var table = ReadTable(path);
+                    for (int il = 0; il < l.Num; il++) {
+                        int k = table.FindIndex(p => Math.Abs(p.x - val[il]) < 1e-6);
+                        if (k < 0) { Error($"Dos {d.Param}: value {val[il]} of LOOP{d.Loop + 1} not found in {path}"); return; }
+                        val[il] = table[k].y;
+                    }
+                }
+                _val[i] = val;
+            }
         }
         protected override void CloseDev() { }
         protected override void StartDev() { }
@@ -45,7 +74,30 @@ namespace TRS2 {
             _staging.AsSpan().Clear();
         }
 
-        private static double Get(string param) => Set.Dos.First(d => d.Param == param).Value;
+        // Current value of a Dos row: index 0 if it has a single value, else the actual step of its loop
+        private double Get(string param) {
+            int i = Array.FindIndex(Set.Dos, d => d.Param == param);
+            double[] v = _val[i];
+            return v[v.Length == 1 ? 0 : Set.Loop[Set.Dos[i].Loop].Actual];
+        }
+
+        // Read the numeric (x, y) rows of a 2-column file, skipping the header
+        private static List<(double x, double y)> ReadTable(string path) {
+            var table = new List<(double x, double y)>();
+            foreach (string row in File.ReadLines(path)) {
+                string[] f = row.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+                if (f.Length >= 2 && double.TryParse(f[0], NumberStyles.Float, CultureInfo.InvariantCulture, out double x)
+                                  && double.TryParse(f[1], NumberStyles.Float, CultureInfo.InvariantCulture, out double y))
+                    table.Add((x, y));
+            }
+            return table;
+        }
+
+        // Show the error and abort the measurement
+        private static void Error(string message) {
+            Run.Abort = true;
+            Application.Current.Dispatcher.Invoke(() => MessageBox.Show(message, "SpcDos", MessageBoxButton.OK, MessageBoxImage.Error));
+        }
 
         // Poisson sample: exact (Knuth) for small mean, Gaussian approximation for large mean
         private static TypeData Poisson(double mean) {

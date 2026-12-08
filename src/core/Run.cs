@@ -105,7 +105,7 @@ namespace TRS2
                 step[iS]?.Init();
             }
 
-            Oscill();
+            if (!Abort) Oscill();
             Display.Text("Measurement started");
             int loop = 0;
             //bool status = false;
