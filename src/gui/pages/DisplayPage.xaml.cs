@@ -186,5 +186,10 @@ namespace TRS2
         {
             Set.Display.Continue = true;
         }
+
+        private void Abort(object sender, System.Windows.RoutedEventArgs e)
+        {
+            Run.Abort = true;
+        }
     }
 }

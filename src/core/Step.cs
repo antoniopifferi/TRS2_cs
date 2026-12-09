@@ -50,14 +50,14 @@ namespace TRS2 {
             if (Dir != 0) MoveDev(Goal);
         }
 
-        // Wait until the position has passed pos in the direction of movement, or the motor stalls, or Run.Abort (C: WaitPos)
+        // Wait until the position has passed pos in the direction of movement, or the motor stalls (C: WaitPos)
         public void WaitPos(long pos) {
             if (Dir == 0) return;
             double stall = Math.Max(2 / Math.Max(FreqActual, 1), STALL_MIN);
             long last = Tell();
             long t0 = Stopwatch.GetTimestamp();
             while (Dir > 0 ? Pos < pos : Pos > pos) {
-                if (Run.Abort) { Stop(); return; }
+                Run.Check(); // leave on Abort or SPC error (Run.Rest stops the motor)
                 Thread.Sleep(POLL_MS);
                 if (Tell() != last) { last = Pos; t0 = Stopwatch.GetTimestamp(); }
                 else if (Stopwatch.GetElapsedTime(t0).TotalSeconds > stall) { Display.Text($"STEP {iS + 1} stopped at {Pos}, waiting for {pos}"); break; }
@@ -77,8 +77,8 @@ namespace TRS2 {
         }
 
         public void Close() {
-            StopDev();
-            CloseDev();
+            try { StopDev(); }
+            finally { CloseDev(); }
         }
 
         // Read the position from the device and keep it in Pos

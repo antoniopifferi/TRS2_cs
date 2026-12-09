@@ -96,10 +96,16 @@
                    VerticalScrollBarVisibility="Auto"
                    HorizontalScrollBarVisibility="Disabled" />
 
-                <Button Content="CONTINUE"
-                        Width="120"
-                        Margin="4"
-                        Click="Continue" />
+                <StackPanel Orientation="Horizontal">
+                    <Button Content="CONTINUE"
+                            Width="120"
+                            Margin="4"
+                            Click="Continue" />
+                    <Button Content="ABORT"
+                            Width="120"
+                            Margin="4"
+                            Click="Abort" />
+                </StackPanel>
 
             </StackPanel>
         </Grid>

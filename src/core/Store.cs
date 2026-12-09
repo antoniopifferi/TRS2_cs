@@ -9,26 +9,24 @@ namespace TRS2 {
         public static string DataPath = string.Empty; // full path to data file
         private static FileStream? datafileobj;
 
+        // Open the data file. If the user chooses not to save (Save off, Cancel, no valid name) go on without file.
+        // Any error in creating the file is thrown and aborts the measurement.
         public static void Init() {
             var store = Set.Store;
             DataPath = Path.Combine(store.Fdir,$"{store.Prefix}{store.Tag:D4}.{store.Fext.TrimStart('.')}");
-            try {
-                if (File.Exists(DataPath)) {
-                    var answer = MessageBox.Show($"File already exists:\n{DataPath}\n\nOverwrite?","TRS2",MessageBoxButton.YesNoCancel,MessageBoxImage.Question);
-                    if (answer == MessageBoxResult.Cancel) return;
-                    if (answer == MessageBoxResult.No) {
-                        var name = Interaction.InputBox("Enter the new filename without directory or extension:","TRS2", $"{store.Prefix}{store.Tag:D4}");
-                        if (string.IsNullOrWhiteSpace(name) || name != Path.GetFileName(name) || Path.HasExtension(name)) return;
-                        DataPath = Path.Combine(store.Fdir,$"{name}.{store.Fext.TrimStart('.')}");
-                        }
+            if (!store.Save) return;
+            if (File.Exists(DataPath)) {
+                var answer = MessageBox.Show($"File already exists:\n{DataPath}\n\nOverwrite?","TRS2",MessageBoxButton.YesNoCancel,MessageBoxImage.Question);
+                if (answer == MessageBoxResult.Cancel) { Display.Text("File NOT saved"); return; }
+                if (answer == MessageBoxResult.No) {
+                    var name = Interaction.InputBox("Enter the new filename without directory or extension:","TRS2", $"{store.Prefix}{store.Tag:D4}");
+                    if (string.IsNullOrWhiteSpace(name) || name != Path.GetFileName(name) || Path.HasExtension(name)) { Display.Text("File NOT saved"); return; }
+                    DataPath = Path.Combine(store.Fdir,$"{name}.{store.Fext.TrimStart('.')}");
                     }
-                CompileHead();
-                datafileobj = new FileStream(DataPath,FileMode.Create,FileAccess.Write,FileShare.Read);
-                datafileobj.Write(header);
                 }
-            catch {
-                MessageBox.Show($"Error in File = {DataPath}","TRS2",MessageBoxButton.OK,MessageBoxImage.Error);
-                }
+            CompileHead();
+            datafileobj = new FileStream(DataPath,FileMode.Create,FileAccess.Write,FileShare.Read);
+            datafileobj.Write(header);
             Display.Text("Initialised File: " + DataPath);
             }
 

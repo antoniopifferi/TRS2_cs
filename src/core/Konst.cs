@@ -19,6 +19,7 @@ namespace TRS2 {
         public const int RAND_MAX = 32767;
         public static readonly string ROOT = FindRoot(); // TRS2_cs folder
         public static readonly string FILE_SET = Path.Combine(ROOT, "set", "TRS2.json");
+        public static readonly string FILE_ERR = Path.Combine(ROOT, "set", "Error.log"); // error log, see Err
         public static readonly string REPO_DIR = Path.Combine(ROOT, "repo"); // optical properties files for SpcDos (e.g. Abdomen.Mua)
         public const int HEAD_LEN = 256;
         public const int HEAD_VER_SUB_UNO = 1;

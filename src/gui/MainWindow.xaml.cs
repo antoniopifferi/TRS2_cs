@@ -97,8 +97,10 @@ namespace TRS2 {
             DosPage.DataContext = Set;
         }
 
-        private void RunOscilloscope(object sender, RoutedEventArgs e) {
-            Run.Oscill();
+        private async void RunOscilloscope(object sender, RoutedEventArgs e) {
+            MainFrame.Navigate(DisplayPage);
+            await Task.Run(Run.Oscilloscope);
+            MainFrame.Navigate(ParmPage);
         }
 
         private async void RunMeasure(object sender, RoutedEventArgs e) {

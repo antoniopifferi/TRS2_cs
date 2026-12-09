@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
-using System.Windows;
 using TypeData = System.UInt32; // 4 bytes
 
 namespace TRS2 {
@@ -20,7 +19,7 @@ namespace TRS2 {
                 var d = Set.Dos[i];
                 _val[i] = [d.Value];
                 if (d.Loop < 0) {
-                    if (d.File != "") { Error($"Dos {d.Param}: file {d.File} needs a Loop"); return; }
+                    if (d.File != "") throw new InvalidDataException($"Dos {d.Param}: file {d.File} needs a Loop");
                     continue;
                 }
                 var l = Set.Loop[d.Loop];
@@ -28,11 +27,11 @@ namespace TRS2 {
                 for (int il = 0; il < l.Num; il++) val[il] = l.First + il * l.Delta;
                 if (d.File != "") {
                     string path = Path.Combine(Konst.REPO_DIR, d.File + "." + d.Param);
-                    if (!File.Exists(path)) { Error($"Dos {d.Param}: file {path} not found"); return; }
+                    if (!File.Exists(path)) throw new InvalidDataException($"Dos {d.Param}: file {path} not found");
                     var table = ReadTable(path);
                     for (int il = 0; il < l.Num; il++) {
                         int k = table.FindIndex(p => Math.Abs(p.x - val[il]) < 1e-6);
-                        if (k < 0) { Error($"Dos {d.Param}: value {val[il]} of LOOP{d.Loop + 1} not found in {path}"); return; }
+                        if (k < 0) throw new InvalidDataException($"Dos {d.Param}: value {val[il]} of LOOP{d.Loop + 1} not found in {path}");
                         val[il] = table[k].y;
                     }
                 }
@@ -91,12 +90,6 @@ namespace TRS2 {
                     table.Add((x, y));
             }
             return table;
-        }
-
-        // Show the error and abort the measurement
-        private static void Error(string message) {
-            Run.Abort = true;
-            Application.Current.Dispatcher.Invoke(() => MessageBox.Show(message, "SpcDos", MessageBoxButton.OK, MessageBoxImage.Error));
         }
 
         // Poisson sample: exact (Knuth) for small mean, Gaussian approximation for large mean

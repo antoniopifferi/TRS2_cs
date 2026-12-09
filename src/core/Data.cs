@@ -46,7 +46,7 @@ namespace TRS2 {
         void CopyNext(Memory<TypeData> destination) {
             long n = Volatile.Read(ref Consumed);
 
-            while (n >= Volatile.Read(ref Produced)) Thread.Yield();
+            while (n >= Volatile.Read(ref Produced)) { Run.Check(); Thread.Yield(); } // leave on Abort or SPC error
 
             Ring((int)(n % NumAcq)).CopyTo(destination.Span);
             Volatile.Write(ref Consumed, n + 1);

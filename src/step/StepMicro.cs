@@ -39,7 +39,7 @@ namespace TRS2 {
         }
 
         protected override void SetVelDev(double freq) { SendDev('V', (long)freq); }
-        protected override void StopDev() { SendDev('F', 0); }
+        protected override void StopDev() { if (port?.IsOpen == true) SendDev('F', 0); }
 
         protected override void CloseDev() {
             if (port == null) return;

@@ -6,7 +6,7 @@
     "NumBins": 1000,
     "BinWidth": 10,
     "NumBoard": 1,
-    "Type": "DOS",
+    "Type": "SWAB",
     "NumDet": 1
   },
   "Swab": {
@@ -192,7 +192,7 @@
       "Unit": "cm",
       "Value": 2,
       "File": "",
-      "Loop": -1
+      "Loop": 3
     },
     {
       "Param": "Mua",
@@ -284,27 +284,27 @@
     {
       "Number": 4,
       "Home": 0,
-      "Num": 2,
-      "Actual": 1,
+      "Num": 5,
+      "Actual": 4,
       "FileBreak": "",
       "Break": false,
       "Invert": false,
       "Cont": "NONE",
-      "First": 0,
-      "Last": 1,
+      "First": 1,
+      "Last": 5,
       "Delta": 1
     },
     {
       "Number": 5,
       "Home": 0,
-      "Num": 51,
-      "Actual": 50,
+      "Num": 1,
+      "Actual": 0,
       "FileBreak": "",
       "Break": false,
       "Invert": false,
       "Cont": "NONE",
       "First": 600,
-      "Last": 1100,
+      "Last": 600,
       "Delta": 10
     }
   ],

@@ -1,7 +1,4 @@
 ﻿using System;
-using System.Diagnostics.Metrics;
-using System.Windows;
-using System.Diagnostics;
 using System.Threading;
 
 namespace TRS2
@@ -67,35 +64,30 @@ namespace TRS2
             }
         }
 
-        public static void Oscill() {
-            Display.Text("Oscilloscope, press CONTINUE to go on");
-            spc?.Start(Set.Spc.TimeOscill);
-
-            while (!Set.Display.Continue) {
-                data.CopyTemp();
-                Display.LogPlot();
-            }
-
-            spc?.Stop();
-            Set.Display.Continue = false;
-            spc?.isTrash = true;
+        // ===== OPERATION: Measure = Init -> Loop -> Close =====
+        // Any error (or user Abort) jumps out of Init/Loop; Close always puts the system at rest, then the pop-up is shown
+        public static void Measure() {
+            Exception? err = null;
+            try { Init(); Loop(); }
+            catch (AbortError) { Display.Text("ABORTED by user"); }
+            catch (Exception ex) { err = ex; Display.Text("ERROR: " + ex.Message); }
+            finally { Close(); }
+            if (err != null) Err.Show(err); else Thread.Sleep(1000);
         }
 
-        public static void Measure() {
+        public static void Oscilloscope() {
+            Exception? err = null;
+            try { Abort = false; InitSpc(); Oscill(); }
+            catch (AbortError) { Display.Text("ABORTED by user"); }
+            catch (Exception ex) { err = ex; Display.Text("ERROR: " + ex.Message); }
+            finally { Close(); }
+            if (err != null) Err.Show(err);
+        }
+
+        private static void Init() {
             Abort = false;
             Store.Init();
-            data = new Data();
-            spc = Set.Spc.Type switch {
-                "TEST" => new SpcTest(),
-                "SWAB" => new SpcSwab(),
-                "DOS" => new SpcDos(),
-                "NONE" => null
-            };
-
-            spc?.Init();
-            Display.Init();
-
-            //Step.NumSteps=Set.Step.Count(s => s.Type != "NONE");
+            InitSpc();
             for (int iS = 0; iS < Konst.MAX_STEP; iS++) {
                 step[iS] = Set.Step[iS].Type switch {
                     "TEST" => new StepTest(iS),
@@ -104,15 +96,14 @@ namespace TRS2
                 };
                 step[iS]?.Init();
             }
+            Oscill();
+        }
 
-            if (!Abort) Oscill();
+        private static void Loop() {
             Display.Text("Measurement started");
             int loop = 0;
-            //bool status = false;
-
-            Display.Text("Measurement started");
             while (loop < Set.Loop[0].Num * Set.Loop[1].Num * Set.Loop[2].Num * Set.Loop[3].Num * Set.Loop[4].Num) {
-                if (Abort) break;
+                Check();
                 Display.Text("Loop " + loop + " started");
                 loopGet(loop);
                 decideAction();
@@ -127,7 +118,7 @@ namespace TRS2
 
                 if (Action.Oscill) Oscill();
                 if (Action.startSpc) spc?.Start(Set.Spc.TimeMeas);
-                if (Action.copyArchive) data.CopyArchive(0);
+                if (Action.copyArchive) data!.CopyArchive(0);
                 if (Action.displayPlot) Display.LogPlot();
 
                 // Future:
@@ -139,12 +130,55 @@ namespace TRS2
 
                 loop++;
             }
-
-            for (int iS = 0; iS < Konst.MAX_STEP; iS++) step[iS]?.Close();
-            spc?.Close();
-            Store.Close();
             Display.Text("Measurement finished");
-            Thread.Sleep(1000);
+        }
+
+        // Put the system at rest: standard end procedures, each one independent so a failure does not stop the others
+        private static void Close() {
+            for (int iS = 0; iS < Konst.MAX_STEP; iS++) { int i = iS; Safe(() => step[i]?.Close()); }
+            Safe(() => spc?.Close());
+            Safe(Store.Close);
+            Array.Clear(step);
+            spc = null;
+        }
+
+        // ===== INFRASTRUCTURE =====
+        private static void InitSpc() {
+            data = new Data();
+            spc = Set.Spc.Type switch {
+                "TEST" => new SpcTest(),
+                "SWAB" => new SpcSwab(),
+                "DOS" => new SpcDos(),
+                "NONE" => null
+            };
+            spc?.Init();
+            Display.Init();
+        }
+
+        private static void Oscill() {
+            Display.Text("Oscilloscope, press CONTINUE to go on");
+            spc?.Start(Set.Spc.TimeOscill);
+
+            while (!Set.Display.Continue) {
+                data!.CopyTemp();
+                Display.LogPlot();
+            }
+
+            spc?.Stop();
+            Set.Display.Continue = false;
+            spc?.isTrash = true;
+        }
+
+        // Called in every wait loop: leave on user Abort or on an error of the SPC acquisition task
+        public static void Check() {
+            if (Abort) throw new AbortError();
+            spc?.CheckError();
+        }
+
+        // Run one close action; its error is logged and shown in the display, without stopping the others
+        private static void Safe(System.Action action) {
+            try { action(); }
+            catch (Exception ex) { Err.Log(ex); Display.Text("Error in Close: " + ex.Message); }
         }
     }
 }
