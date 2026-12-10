@@ -1,7 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace TRS2 {
-    public partial class SetData {
+    public partial class SetData : ObservableObject {
         // members of Set
         public SpcData Spc { get; set; } = new();
         public SwabData Swab { get; set; } = new();
@@ -18,6 +18,9 @@ namespace TRS2 {
         public LoopData[] Loop { get; set; } = CreateArray(Konst.MAX_LOOP, i => new LoopData(i + 1));
         public StepData[] Step { get; set; } = CreateArray(Konst.MAX_STEP, i => new StepData(i + 1));
         public TrimData[] Trim { get; set; } = CreateArray(Konst.MAX_TRIM, i => new TrimData(i + 1));
+        public RangeData[] Range { get; set; } = { new("Ref"), new("Sig") };   // [0]=Ref, [1]=Sig: automatic ranges for the ROI table
+        [ObservableProperty] private string roiMode = "SIG";                  // REF | SIG | REFSIG_ | MANUAL
+        partial void OnRoiModeChanged(string value) => Set.FillRoi();          // global Set, not this: see FillRoi
         public RoiData[] Roi { get; set; } = CreateArray(Konst.MAX_ROI, i => new RoiData(i + 1));
 
         public partial class SpcData : ObservableObject {
@@ -78,11 +81,37 @@ namespace TRS2 {
             public int Loop { get; set; } = -1;
         }
 
-        public partial class RoiData {
-            public RoiData(int number) { Number = number; }
+        public partial class RoiData : ObservableObject {
+            public RoiData(int number) { Number = number; page = number - 1; }
             public int Number { get; }
-            public int Low { get; set; } = 0;
-            public int High { get; set; } = 4095;
+            [ObservableProperty] private int page;
+            [ObservableProperty] private int first = 0;
+            [ObservableProperty] private int last = 4095;
+            [ObservableProperty] private double fract = 0.5;  // Width at Fract*Max; 0 = Width over the whole range
+        }
+
+        public partial class RangeData : ObservableObject {
+            public RangeData(string name) { Name = name; }
+            public string Name { get; }
+            [ObservableProperty] private int first = 0;
+            [ObservableProperty] private int last = 4095;
+            [ObservableProperty] private double fract = 0.5;
+            protected override void OnPropertyChanged(System.ComponentModel.PropertyChangedEventArgs e) {
+                base.OnPropertyChanged(e);
+                Set.FillRoi();
+            }
+        }
+
+        // Fill the ROI table from the Ref/Sig ranges; MANUAL leaves it to the user.
+        // Always called on the global Set: while a file is loaded the new object is half-filled, and its saved table is already right.
+        public void FillRoi() {
+            if (RoiMode == "MANUAL") return;
+            bool refsig = RoiMode == "REFSIG_";
+            for (int i = 0; i < Roi.Length; i++) {
+                var r = Range[RoiMode == "REF" || (refsig && i % 2 == 0) ? 0 : 1];
+                Roi[i].Page = refsig ? i / 2 : i;
+                Roi[i].First = r.First; Roi[i].Last = r.Last; Roi[i].Fract = r.Fract;
+            }
         }
 
         public partial class StoreData {
@@ -96,6 +125,8 @@ namespace TRS2 {
 
         public partial class DisplayData {
             public bool Continue { get; set; }
+            public bool ShowRoi { get; set; } = true;   // compute and show all ROIs; off = only the zoom ROI (for speed)
+            public int RoiZoom { get; set; } = -1;      // ROI shown in the big zoom box, -1 = none
         }
 
         public partial class LoopData : ObservableObject {
@@ -151,7 +182,7 @@ namespace TRS2 {
             public int GoalCps { get; set; }
             public int HighCps { get; set; }
             public string Sign { get; set; } = "HIGHER";
-            public int Roi { get; set; } = -1;
+            public int Roi { get; set; } = 0;    // ROI_01: a Trim always needs a ROI
             public double Fraction { get; set; }
             public double Time { get; set; }
             public double Delta { get; set; }

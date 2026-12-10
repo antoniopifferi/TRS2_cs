@@ -18,10 +18,20 @@ namespace TRS2
         [ObservableProperty] private int actual;
     }
 
+    // row of ROI results table (output only, never saved)
+    public partial class RoiRow(int number) : ObservableObject {
+        public int Number { get; } = number;
+        [ObservableProperty] private long area;
+        [ObservableProperty] private uint max;
+        [ObservableProperty] private double peak;
+        [ObservableProperty] private double width;
+    }
+
     public partial class DisplayPage : Page
     {
         private readonly StepTrimRow[] rows = [.. Enumerable.Range(1, Konst.MAX_STEP).Select(i => new StepTrimRow(i))];
         private readonly LoopRow[] loopRows = [.. Enumerable.Range(1, Konst.MAX_LOOP).Select(i => new LoopRow(i))];
+        private readonly RoiRow[] roiRows = [.. Enumerable.Range(1, Konst.MAX_ROI).Select(i => new RoiRow(i))];
 
         private double[] x = [];
         private readonly double[][] y = new double[Konst.MAX_CURVE][];
@@ -55,6 +65,9 @@ namespace TRS2
 
             StepTrimGrid.ItemsSource = rows;
             LoopGrid.ItemsSource = loopRows;
+            RoiResultGrid.ItemsSource = roiRows;
+            ZoomCombo.ItemsSource = new[] { new KeyValuePair<int, string>(-1, "NONE") }
+                .Concat(Enumerable.Range(0, Konst.MAX_ROI).Select(i => new KeyValuePair<int, string>(i, $"{i + 1}"))).ToList();
 
             Display.InitRequested += InitDisplay;
             Display.Updated += UpdatePlot;
@@ -62,6 +75,7 @@ namespace TRS2
             Display.StepUpdated += UpdateStep;
             Display.TrimUpdated += UpdateTrim;
             Display.LoopUpdated += UpdateLoop;
+            Display.RoiUpdated += UpdateRoi;
         }
 
         private void InitDisplay()
@@ -181,6 +195,16 @@ namespace TRS2
         private void UpdateStep(int i, double value) => Dispatcher.BeginInvoke(() => rows[i].Step = value);
         private void UpdateTrim(int i, int value) => Dispatcher.BeginInvoke(() => rows[i].Trim = value);
         private void UpdateLoop(int i, int value) => Dispatcher.BeginInvoke(() => loopRows[i].Actual = value);
+
+        private void UpdateRoi(Display.RoiResult[] res, int zoom) => Dispatcher.BeginInvoke(() => {
+            for (int i = 0; i < res.Length; i++) {
+                roiRows[i].Area = res[i].Area; roiRows[i].Max = res[i].Max;
+                roiRows[i].Peak = res[i].Peak; roiRows[i].Width = res[i].Width;
+            }
+            bool z = zoom >= 0 && zoom < res.Length;
+            ZoomArea.Text = z ? res[zoom].Area.ToString() : "0";
+            ZoomWidth.Text = z ? res[zoom].Width.ToString("F1") : "0.0";
+        });
 
         private void Continue(object sender, System.Windows.RoutedEventArgs e)
         {

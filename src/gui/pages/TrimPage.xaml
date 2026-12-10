@@ -127,6 +127,27 @@
                                     <ComboBoxItem Content="ROI_08" Tag="7" />
                                     <ComboBoxItem Content="ROI_09" Tag="8" />
                                     <ComboBoxItem Content="ROI_10" Tag="9" />
+                                    <ComboBoxItem Content="ROI_11" Tag="10" />
+                                    <ComboBoxItem Content="ROI_12" Tag="11" />
+                                    <ComboBoxItem Content="ROI_13" Tag="12" />
+                                    <ComboBoxItem Content="ROI_14" Tag="13" />
+                                    <ComboBoxItem Content="ROI_15" Tag="14" />
+                                    <ComboBoxItem Content="ROI_16" Tag="15" />
+                                    <ComboBoxItem Content="ROI_17" Tag="16" />
+                                    <ComboBoxItem Content="ROI_18" Tag="17" />
+                                    <ComboBoxItem Content="ROI_19" Tag="18" />
+                                    <ComboBoxItem Content="ROI_20" Tag="19" />
+                                    <ComboBoxItem Content="ROI_21" Tag="20" />
+                                    <ComboBoxItem Content="ROI_22" Tag="21" />
+                                    <ComboBoxItem Content="ROI_23" Tag="22" />
+                                    <ComboBoxItem Content="ROI_24" Tag="23" />
+                                    <ComboBoxItem Content="ROI_25" Tag="24" />
+                                    <ComboBoxItem Content="ROI_26" Tag="25" />
+                                    <ComboBoxItem Content="ROI_27" Tag="26" />
+                                    <ComboBoxItem Content="ROI_28" Tag="27" />
+                                    <ComboBoxItem Content="ROI_29" Tag="28" />
+                                    <ComboBoxItem Content="ROI_30" Tag="29" />
+                                    <ComboBoxItem Content="ROI_31" Tag="30" />
                                     <ComboBoxItem Content="ROI_32" Tag="31" />
                                 </ComboBox>
                             </DataTemplate>

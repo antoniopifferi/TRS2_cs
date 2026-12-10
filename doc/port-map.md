@@ -26,7 +26,7 @@ Devices kept: steppers **MICRO**, **TEST**; acquisition **SWAB** (Swabian Time T
 | `Break` | | todo |
 | `SpcTime`, `SpcReset`, `SpcStop`, `SpcOut`, `WaitEnd` | `startSpc`, `stopSpc` | partial |
 | `DataSave` | `Action.Save` | partial |
-| `DisplayPlot`, `DisplayRoi`, `DisplayStatus` | `displayPlot` | partial |
+| `DisplayPlot`, `DisplayRoi`, `DisplayStatus` | `displayPlot`, `Action.CalcRoi`, `Action.DisplayRoi` | partial: ROI ported, status todo |
 | `CheckJump`, `DoJump` | | todo / decide |
 | `WaitChrono` | | todo / decide |
 | `MoveSwitch`, `StartSync`/`StopSync`, `StartOma`/`StopOma`, `Ophir`, `StartAdc`/`WaitAdc`, `StartFlow`/`StopFlow`/`SpcFlow`, `*Mamm*`, `ScReInit.*`, `SwabNewFile`, `ReconsPy`, `NewFrame`, `ReadUIR` | | skip / decide |
@@ -51,7 +51,7 @@ Devices kept: steppers **MICRO**, **TEST**; acquisition **SWAB** (Swabian Time T
 | `SpcInit`, `SpcClose`, `SpcReset`, `SpcTime`, `SpcStop`, `SpcWait`, `SpcOut`, `SpcGet` | `Spc` | partial | |
 | `*Swab` (`InitSwab`, `GetDataSwab`, `StartSwab`, ...) | `SpcSwab` | partial | |
 | `WaitEnd`, `WaitCount` | | todo | wait types: time, delay, spc, count, pos |
-| `CalcArea`, `CalcWidth`, `GetRange` | | todo | needed by Trim |
+| `CalcArea`, `CalcWidth`, `GetRange` | `Roi.Calc`, `Run.InitRoi` | ported | Area total counts; Peak, Width in ps; `Fract = 0` → Width = (Last-First)·BinWidth; range clipped |
 | other boards (`*Spc300`, `*Spcm`, `*Mharp`, `*Hydra`, `*TH260`, `*SC1000`, `*Spad`, `*Nirs`, `*Luca`, ...) | | skip | |
 
 ## Trim (phase 4)
@@ -67,7 +67,7 @@ Devices kept: steppers **MICRO**, **TEST**; acquisition **SWAB** (Swabian Time T
 |---|---|---|---|
 | `InitMem`, `CloseMem`, `DataCopy` | `Data` | partial | |
 | `InitDataFile`, `DataSave`, `CompileHeader`, `CloseDataFile` | `Store` | partial | decide: keep the C file format for existing analysis tools? |
-| `InitDisplay`, `DisplayPlot`, `DisplayRoi`, `DisplayStatus` | `Display` + `DisplayPage` | partial | |
+| `InitDisplay`, `DisplayPlot`, `DisplayRoi`, `DisplayStatus` | `Display` + `DisplayPage` | partial | ROI table (REF/SIG/REFSIG_/MANUAL), Ref/Sig box, zoom box ported; status todo |
 
 ## Open points
 | Item | Phase | Notes |
@@ -77,4 +77,5 @@ Devices kept: steppers **MICRO**, **TEST**; acquisition **SWAB** (Swabian Time T
 | GUI Abort button, `volatile` `Set.Display.Continue` | 1 | |
 | MICRO negative goals | hw | `StepMicro.MoveDev` sends `goal - 1`; check what `TellPos` reports |
 | `Step.Estimate(t)` | 4 | with Trim |
+| non-blocking, throttled display | 4 | `UpdatePlot` uses `Dispatcher.Invoke`; matters for Trim timing |
 | delete "Step Movement Behavior" in `.github/copilot-instructions.md` | — | by hand, protected file |

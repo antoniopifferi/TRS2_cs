@@ -52,6 +52,22 @@ Why no threads in `Step`: an earlier version ran each move in a `Task` with a `C
 ## Spc (acquisition)
 Abstract `Spc` + devices (`SpcSwab`, `SpcTest`). For fast continuous scans: acquire continuously and split into time bins; no start/stop per acquisition.
 
+## Roi (Region of Interest)
+A ROI is a page (histogram) plus a range `First..Last` (bins). 32 ROIs, used by the Display (all ROIs) and by Trim (one ROI, by index).
+Three layers, one job each:
+- **`Set.Roi[32]`** (`Page, First, Last, Fract`): settings, edited in the GUI and saved in JSON.
+  `Set.RoiMode` fills the table from `Set.Range` (`[0]=Ref`, `[1]=Sig`, each `First, Last, Fract`) via `Set.FillRoi()`:
+  `REF`/`SIG`: row k = page k with that range · `REFSIG_`: row k = page k/2, even rows Ref, odd rows Sig · `MANUAL`: free, table editable (otherwise read-only).
+  One table only: back to an automatic mode overwrites the manual rows. `FillRoi` is always called on the global `Set` (during JSON loading the new object is half-filled; its saved table is already right).
+- **`Run.roi[32]`** (`Roi` objects): frozen copy made by `Run.InitRoi()` (Measure and Oscilloscope), plus results. Range clipped to `0..NumBins-1`; `Valid` = page exists and `First <= Last`.
+  `ShowRoi` and the zoom ROI are frozen too: `Show` = all ROIs if `ShowRoi`, else only the zoom ROI (for speed).
+- **`Display.Roi()`**: sends a copy of the results (`RoiResult[]`) and the frozen zoom index; `DisplayPage` fills the result columns and the big zoom box with `BeginInvoke`.
+
+`Roi.Calc(slice)`: one pass for Area (total counts, no background), Max (counts), Peak (ps, `bin * BinWidth`); then Width (ps) between the two crossings of `Fract * Max` around the peak, linearly interpolated (Fract 0.5 = FWHM). `Fract = 0`: Width = `(Last - First) * BinWidth`.
+Cost: a few µs per ROI, so results are recomputed each loop, never cached across loops. `CalcRoi` runs in `Loop` (`Action.CalcRoi`) and in `Oscill`; `Display.Roi` via `Action.DisplayRoi`.
+Trim calls `roi[i].Calc` for its own ROI only and does not display. `Run.CheckTrim()` (Measure only) stops at Init if a Trim in use (`Step >= 0`) points to a ROI that is not `Valid`. `Trim.Roi` defaults to 0 (ROI_01).
+Results live only in `Run.roi` and in the Display rows: never in `Set`, never saved.
+
 ## Phases
 0 Scope · 1 Core cleanup (Step API, flags, Close, errors) · 2 Measure parity with C (same settings → same data) · 3 Run.Step · 4 Trim · 5 Performance (tracker, continuous fast scans, background saving) · 6 Extras.
 Each phase: port → test with `StepTest`/`SpcTest` → test on hardware → update `port-map.md` → commit.
@@ -60,6 +76,8 @@ Each phase: port → test with `StepTest`/`SpcTest` → test on hardware → upd
 - Phase 1 partly done: Step API (`Go`/`WaitPos`/`Wait`/`Move`/`Stop`/`Tell`), `Run.Abort`, `MULTI` moves, steppers closed at end of `Measure`.
 - Open in phase 1: `Abort` in `Run.Oscill`; try/finally in `Measure` so devices are closed after an exception; GUI Abort button; `Set.Display.Continue` volatile.
 - To check on hardware: MICRO with negative goals (`MoveDev` sends `goal - 1`); a "stopped at" message on Display reveals it.
+- ROI done (Dec 2026): `Set.Roi`/`RoiMode`/`Range`, `Roi.Calc`, `Run.InitRoi`/`CheckTrim`/`CalcRoi`, `Display.Roi`, ROI table and zoom box on `DisplayPage`.
+- Postponed: non-blocking, throttled display (`UpdatePlot` still uses `Dispatcher.Invoke`, so the worker waits for each repaint).
 - `.github/copilot-instructions.md` still has an old "Step Movement Behavior" section (task-based moves): to be deleted by hand (protected file).
 
 ## Working method

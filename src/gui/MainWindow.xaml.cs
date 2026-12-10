@@ -30,6 +30,7 @@ namespace TRS2 {
             TrimPage.DataContext = Set;
             SwabPage.DataContext = Set;
             DosPage.DataContext = Set;
+            DisplayPage.DataContext = Set;
 
             MainFrame.Navigate(ParmPage);
         }
@@ -95,6 +96,7 @@ namespace TRS2 {
             TrimPage.DataContext = Set;
             SwabPage.DataContext = Set;
             DosPage.DataContext = Set;
+            DisplayPage.DataContext = Set;
         }
 
         private async void RunOscilloscope(object sender, RoutedEventArgs e) {

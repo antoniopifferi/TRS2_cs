@@ -10,6 +10,8 @@ namespace TRS2 {
 
         public StepTest(int index) : base(index) { }
 
+        protected override void InitDev() { start = goal = _home; }   // simulated motor starts at Home
+
         protected override void SetVelDev(double freq) {
             speed = freq > 0 ? freq : 100;
         }

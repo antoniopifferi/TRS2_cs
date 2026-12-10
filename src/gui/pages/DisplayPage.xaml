@@ -8,11 +8,16 @@
       mc:Ignorable="d"
       Title="DisplayPage">
 
+    <Page.Resources>
+        <Style x:Key="Right" TargetType="TextBlock"><Setter Property="HorizontalAlignment" Value="Right" /></Style>
+    </Page.Resources>
+
     <ScrollViewer VerticalScrollBarVisibility="Auto"
                 HorizontalScrollBarVisibility="Auto">
 
         <Grid Margin="4">
             <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
@@ -77,6 +82,37 @@
                         </DataGridTextColumn>
                     </DataGrid.Columns>
                 </DataGrid>
+
+                <!-- Ref/Sig ranges: fill the ROI table in REF, SIG and REFSIG_ modes -->
+                <DataGrid ItemsSource="{Binding Range}" Margin="0,8,0,0" HorizontalAlignment="Left"
+                          HeadersVisibility="All" RowHeaderWidth="35"
+                          ScrollViewer.VerticalScrollBarVisibility="Disabled" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                    <DataGrid.RowHeaderTemplate>
+                        <DataTemplate>
+                            <TextBlock Text="{Binding Item.Name, RelativeSource={RelativeSource AncestorType=DataGridRow}}" HorizontalAlignment="Center" />
+                        </DataTemplate>
+                    </DataGrid.RowHeaderTemplate>
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="First" Binding="{Binding First, UpdateSourceTrigger=PropertyChanged}" Width="50" ElementStyle="{StaticResource Right}" />
+                        <DataGridTextColumn Header="Last"  Binding="{Binding Last, UpdateSourceTrigger=PropertyChanged}"  Width="50" ElementStyle="{StaticResource Right}" />
+                        <DataGridTextColumn Header="Fract" Binding="{Binding Fract, UpdateSourceTrigger=PropertyChanged}" Width="50" ElementStyle="{StaticResource Right}" />
+                    </DataGrid.Columns>
+                </DataGrid>
+
+                <!-- Zoom of one ROI, large font for the lab -->
+                <Grid Margin="0,8,0,0" HorizontalAlignment="Left">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="80" /><ColumnDefinition Width="110" /><ColumnDefinition Width="80" />
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions><RowDefinition /><RowDefinition /></Grid.RowDefinitions>
+                    <TextBlock Text="Roi" HorizontalAlignment="Center" />
+                    <TextBlock Grid.Column="1" Text="Area" HorizontalAlignment="Center" />
+                    <TextBlock Grid.Column="2" Text="Width" HorizontalAlignment="Center" />
+                    <ComboBox x:Name="ZoomCombo" Grid.Row="1" FontSize="20"
+                              SelectedValue="{Binding Display.RoiZoom}" SelectedValuePath="Key" DisplayMemberPath="Value" />
+                    <TextBlock x:Name="ZoomArea"  Grid.Row="1" Grid.Column="1" Text="0"   FontSize="24" HorizontalAlignment="Right" Margin="4,0" />
+                    <TextBlock x:Name="ZoomWidth" Grid.Row="1" Grid.Column="2" Text="0.0" FontSize="24" HorizontalAlignment="Right" Margin="4,0" />
+                </Grid>
             </StackPanel>
 
             <StackPanel Grid.Column="1" Margin="4">
@@ -107,6 +143,59 @@
                             Click="Abort" />
                 </StackPanel>
 
+            </StackPanel>
+
+            <!-- Right panel: ROI definition (settings) and results (output) -->
+            <StackPanel Grid.Column="2" Margin="4">
+                <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                    <TextBlock Text="Window" VerticalAlignment="Center" Margin="0,0,6,0" />
+                    <ComboBox Width="100" SelectedValue="{Binding RoiMode, UpdateSourceTrigger=PropertyChanged}" SelectedValuePath="Content">
+                        <ComboBoxItem Content="REF" />
+                        <ComboBoxItem Content="SIG" />
+                        <ComboBoxItem Content="REFSIG_" />
+                        <ComboBoxItem Content="MANUAL" />
+                    </ComboBox>
+                    <CheckBox Content="Show" IsChecked="{Binding Display.ShowRoi}" Margin="12,0,0,0" />
+                </StackPanel>
+
+                <StackPanel Orientation="Horizontal">
+                    <!-- definition: saved in Set, editable only in MANUAL -->
+                    <DataGrid ItemsSource="{Binding Roi}" HeadersVisibility="All" RowHeaderWidth="25"
+                              ScrollViewer.VerticalScrollBarVisibility="Disabled" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                        <DataGrid.Style>
+                            <Style TargetType="DataGrid" BasedOn="{StaticResource {x:Type DataGrid}}">
+                                <Setter Property="IsReadOnly" Value="True" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding RoiMode}" Value="MANUAL">
+                                        <Setter Property="IsReadOnly" Value="False" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </DataGrid.Style>
+                        <DataGrid.RowHeaderTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="{Binding Item.Number, RelativeSource={RelativeSource AncestorType=DataGridRow}}" HorizontalAlignment="Center" />
+                            </DataTemplate>
+                        </DataGrid.RowHeaderTemplate>
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Page"  Binding="{Binding Page, UpdateSourceTrigger=PropertyChanged}"  Width="45" ElementStyle="{StaticResource Right}" />
+                            <DataGridTextColumn Header="First" Binding="{Binding First, UpdateSourceTrigger=PropertyChanged}" Width="50" ElementStyle="{StaticResource Right}" />
+                            <DataGridTextColumn Header="Last"  Binding="{Binding Last, UpdateSourceTrigger=PropertyChanged}"  Width="50" ElementStyle="{StaticResource Right}" />
+                            <DataGridTextColumn Header="Fract" Binding="{Binding Fract, UpdateSourceTrigger=PropertyChanged}" Width="50" ElementStyle="{StaticResource Right}" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+
+                    <!-- results: output of the run, filled in Phase 3 -->
+                    <DataGrid x:Name="RoiResultGrid" IsReadOnly="True"
+                              ScrollViewer.VerticalScrollBarVisibility="Disabled" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Area"  Binding="{Binding Area}"                    Width="80" ElementStyle="{StaticResource Right}" />
+                            <DataGridTextColumn Header="Max"   Binding="{Binding Max}"                     Width="70" ElementStyle="{StaticResource Right}" />
+                            <DataGridTextColumn Header="Peak"  Binding="{Binding Peak, StringFormat=F1}"  Width="60" ElementStyle="{StaticResource Right}" />
+                            <DataGridTextColumn Header="Width" Binding="{Binding Width, StringFormat=F1}" Width="60" ElementStyle="{StaticResource Right}" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </StackPanel>
             </StackPanel>
         </Grid>
     </ScrollViewer>

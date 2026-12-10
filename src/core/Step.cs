@@ -41,6 +41,11 @@ namespace TRS2 {
                 SetVel(Set.Step[iS].Freq);
             ShowPos(Tell());
             Display.Text("SUCCESS");
+
+            // go to Home (Loop.Home * Factor, or the Home label of the pos file) before the measurement starts
+            Display.Text($"moving STEP {iS + 1} to home {_home}...", false);
+            Move(_home);
+            Display.Text("DONE");
         }
 
         // Start the movement and return immediately (C: MoveStep with Wait=FALSE)

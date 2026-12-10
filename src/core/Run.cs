@@ -6,6 +6,7 @@ namespace TRS2
 	public static class Run
 	{
         public static Data? data;
+        public static Roi[] roi = [];
         public static volatile bool Abort;     // set by the GUI, checked by the worker
         private static Spc? spc;
         private static Step?[] step = new Step?[Konst.MAX_STEP];
@@ -18,6 +19,8 @@ namespace TRS2
             public static bool StopSpc;
             public static bool CopyArchive;
             public static bool CopyTemp;
+            public static bool CalcRoi;
+            public static bool DisplayRoi;
             public static bool DisplayPlot;
             public static bool Save;
         }
@@ -35,7 +38,7 @@ namespace TRS2
 
         public static void Oscilloscope() {
             Exception? err = null;
-            try { Abort = false; InitData(); InitSpc(); Display.Init(); Oscill(); }
+            try { Abort = false; InitData(); InitRoi(); InitSpc(); Display.Init(); Oscill(); }
             catch (AbortError) { Display.Text("ABORTED by user"); }
             catch (Exception ex) { err = ex; Display.Text("ERROR: " + ex.Message); }
             finally { Close(); }
@@ -47,6 +50,8 @@ namespace TRS2
             Abort = false;
             Store.Init();   // first: SpcSwab needs the file name for SaveTags
             InitData();     // before InitSpc: Spc takes Run.data when it is created
+            InitRoi();
+            CheckTrim();
             InitSpc();
             Display.Init();
             InitStep();
@@ -64,6 +69,8 @@ namespace TRS2
                 if (Action.Oscill) Oscill();
                 if (Action.StartSpc) spc?.Start(Set.Spc.TimeMeas);
                 if (Action.CopyArchive) data!.CopyArchive(0);
+                if (Action.CalcRoi) CalcRoi();
+                if (Action.DisplayRoi) Display.Roi();
                 if (Action.DisplayPlot) Display.LogPlot();
                 // Future:
                 // Analysis.Process(data.Slice);
@@ -84,6 +91,36 @@ namespace TRS2
         // ===== SPECIFIC FUNCTIONS =====
         private static void InitData() {
             data = new Data();
+        }
+
+        // Freeze the ROI table for the whole run (later GUI edits have no effect); range clipped to the histogram
+        private static void InitRoi() {
+            int nb = data!.NumBins;
+            Roi.NumBins = nb;
+            Roi.BinWidth = Set.Spc.BinWidth;
+            Roi.Zoom = Set.Display.RoiZoom;
+            roi = new Roi[Konst.MAX_ROI];
+            for (int i = 0; i < Konst.MAX_ROI; i++) {
+                var s = Set.Roi[i];
+                var r = roi[i] = new Roi { Page = s.Page, First = Math.Clamp(s.First, 0, nb - 1), Last = Math.Clamp(s.Last, 0, nb - 1), Fract = s.Fract };
+                r.Valid = r.Page >= 0 && r.Page < data.NumPages && r.First <= r.Last;
+                r.Show = Set.Display.ShowRoi || i == Roi.Zoom;
+            }
+        }
+
+        // A Trim in use must have a ROI that can be computed, otherwise it would drive the stepper blindly
+        private static void CheckTrim() {
+            for (int i = 0; i < Konst.MAX_TRIM; i++) {
+                var t = Set.Trim[i];
+                if (t.Step < 0) continue;
+                if (t.Roi < 0 || t.Roi >= Konst.MAX_ROI || !roi[t.Roi].Valid)
+                    throw new InvalidOperationException($"Trim {i + 1}: ROI {t.Roi + 1} cannot be computed (check its Page and range, {data!.NumPages} pages available)");
+            }
+        }
+
+        private static void CalcRoi() {
+            var s = data!.Slice.Span;
+            foreach (var r in roi) if (r.Show) r.Calc(s);
         }
 
         private static void InitSpc() {
@@ -112,6 +149,8 @@ namespace TRS2
             spc?.Start(Set.Spc.TimeOscill);
             while (!Set.Display.Continue) {
                 data!.CopyTemp();
+                CalcRoi();
+                Display.Roi();
                 Display.LogPlot();
             }
             spc?.Stop();
@@ -156,6 +195,8 @@ namespace TRS2
             Action.StopSpc = lastloop[0]&&lastloop[1]&&lastloop[2]&&lastloop[3]&&lastloop[4];
             Action.CopyArchive = true;
             //Action.CopyTemp = true;
+            Action.CalcRoi = true;
+            Action.DisplayRoi = true;
             Action.DisplayPlot = true;
             Action.MoveStep = false;
             for(int iS = 0; iS < Konst.MAX_STEP; iS++)
