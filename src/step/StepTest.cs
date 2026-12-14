@@ -23,7 +23,14 @@ namespace TRS2 {
             Display.Text($"Step {this.iS} test move from {start} to {goal} at time {started}");
         }
 
+        // Simulated position; it also sets Data.Att = position in user units (dB), so the attenuation follows the motion
         protected override long TellPosDev() {
+            long pos = SimPos();
+            Run.data!.Att = (float)(pos / Set.Step[iS].Factor);
+            return pos;
+        }
+
+        private long SimPos() {
             long distance = goal - start;
             if (distance == 0) return goal;
             long moved = (long)((Stopwatch.GetTimestamp() - started) / (double)Stopwatch.Frequency * speed);

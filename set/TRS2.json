@@ -287,7 +287,7 @@
       "Number": 4,
       "Home": 0,
       "Num": 5,
-      "Actual": 4,
+      "Actual": 0,
       "FileBreak": "",
       "Break": false,
       "Invert": false,
@@ -300,7 +300,7 @@
       "Number": 5,
       "Home": 600,
       "Num": 41,
-      "Actual": 40,
+      "Actual": 34,
       "FileBreak": "",
       "Break": false,
       "Invert": false,
@@ -313,7 +313,7 @@
   "Step": [
     {
       "Number": 1,
-      "Type": "TEST",
+      "Type": "NONE",
       "Com": 0,
       "Axis": 1,
       "Mode": "SINGLE",
@@ -408,7 +408,7 @@
       "FreqMax": 0,
       "Freq": 0,
       "FreqDelta": 0,
-      "Factor": 1,
+      "Factor": 10,
       "Sort": false
     },
     {

@@ -100,8 +100,10 @@ namespace TRS2 {
             Display.Step(iS, factor != 0 ? pos / factor : pos);
         }
 
+        // Goal of the actual loop step: the point itself (SINGLE/MULTI), or the end of its interval in a continuous scan (CONT)
         public int CalcGoal() {
-            return _stop[Set.Loop[Set.Step[iS].Loop].Actual];
+            int a = Set.Loop[Set.Step[iS].Loop].Actual;
+            return Set.Step[iS].Mode == "CONT" ? _stop[a] : _start[a];
         }
 
         private void InitPos()
@@ -164,7 +166,8 @@ namespace TRS2 {
                     }
                 }
 
-                if (numRead < l.Num - 1) throw new InvalidDataException("Error: Not Enough Points on File Pos");
+                // SINGLE/MULTI go to _start, so every point is needed; CONT goes to _stop and can miss the last start (as in C)
+                if (numRead < (s.Mode == "CONT" ? l.Num - 1 : l.Num)) throw new InvalidDataException("Error: Not Enough Points on File Pos");
             }
             Display.Text($"Passed");
         }

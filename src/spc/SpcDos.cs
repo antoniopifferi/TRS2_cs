@@ -56,7 +56,7 @@ namespace TRS2 {
             double k = z0 * Math.Pow(3.0 * mus / (4.0 * Math.PI * v), 1.5); // R(rho,t) = k * t^-5/2 * exp(...) [cm-2 ps-1]
             double photons = Get("Power") * 1e-3 * Get("Lambda") * 1e-9 / (Konst.PLANCK * Konst.C_LIGHT); // mW -> photons/s
             double collect = Get("Responsivity") * 1e-2 / Math.PI; // mm2 sr -> cm2, Lambertian radiance R/pi
-            double a = k * photons * collect * _seconds;
+            double a = k * photons * collect * _seconds * Math.Pow(10, -Run.data!.Att / 10); // Data.Att in dB
 
             for (int ib = 0; ib < _staging.Length; ib++) {
                 double t = (ib + 0.5) * binWidth;

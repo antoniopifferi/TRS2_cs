@@ -19,6 +19,8 @@ namespace TRS2 {
         public long Produced;
         public long Consumed;
 
+        public volatile float Att; // attenuation (dB, positive = fewer counts): set by a Step (worker thread), read by a Spc (acquisition task); 0 at every new Data
+
         public Data() {
             NumBins = Set.Spc.NumBins;
             NumPages = Set.Spc.NumDet * Set.Spc.NumBoard;

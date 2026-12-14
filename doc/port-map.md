@@ -7,7 +7,7 @@ Devices kept: steppers **MICRO**, **TEST**; acquisition **SWAB** (Swabian Time T
 | C | C# | Status | Notes |
 |---|---|---|---|
 | `Measure`, `KernelGen` | `Run.Measure` | partial | |
-| `SetLoopActual`, `CalcLoopIndex` | `Run.loopGet` | partial | loop `Invert` (`InvertIndex`) not yet |
+| `SetLoopActual`, `CalcLoopIndex` | `Run.loopGet` | partial | loop `Invert` (`InvertIndex`) not yet; order: LOOP5 inner (fastest), LOOP1 outer |
 | `DecideAction` | `Run.decideAction` + `Run.Action` | partial | see action table below |
 | `Oscilloscope`, `RunOscilloscope` | `Run.Oscill` | partial | no Abort yet |
 | `RunDoStep`, `DoStep` | `Run.Step` | todo | phase 3 |

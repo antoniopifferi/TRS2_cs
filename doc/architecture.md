@@ -16,6 +16,9 @@ Coding style: see `.github/copilot-instructions.md` (short, compact, public fiel
 ## Main loop
 Same structure as C `KernelGen`: for each loop index, `loopGet` → `decideAction` → execute the `Action` flags in a fixed order.
 New features are added as new `Action` flags, not as special cases inside the loop.
+Loop order (Dec 2026): LOOP5 (index 4) is the fastest, inner loop; LOOP1 (index 0) the slowest, outer loop. `LoopGet` splits the counter from LOOP5 down;
+in `DecideAction` a loop is new (its steppers move) when every faster loop is at 0 (`newloop[iL] = newloop[iL+1] && firstloop[iL+1]`).
+The data file follows this order: the archive of each loop pass is written in measurement order.
 
 ## Step (stepper / actuator)
 Abstract `Step` + one subclass per device (`StepMicro`, `StepTest`). The base class has the logic, subclasses only the device I/O (`...Dev` methods).

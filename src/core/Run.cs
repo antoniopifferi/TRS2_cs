@@ -162,9 +162,10 @@ namespace TRS2
             return Set.Loop[0].Num * Set.Loop[1].Num * Set.Loop[2].Num * Set.Loop[3].Num * Set.Loop[4].Num;
         }
 
+        // Split the loop counter into the Actual of each loop: LOOP5 is the fastest (inner), LOOP1 the slowest (outer)
         private static void LoopGet(int loop) {
             int l = loop;
-            for (int iL = 0; iL < Konst.MAX_LOOP; iL++) {
+            for (int iL = Konst.MAX_LOOP - 1; iL >= 0; iL--) {
                 if (Set.Loop[iL].Num > 0) {
                     Set.Loop[iL].Actual = l % Set.Loop[iL].Num;
                     l /= Set.Loop[iL].Num;
@@ -185,10 +186,10 @@ namespace TRS2
                 firstloop[iL] = (Set.Loop[iL].Actual == 0);
                 lastloop[iL] = (Set.Loop[iL].Actual == Set.Loop[iL].Num - 1);
             }
-            for (int iL = 0; iL < Konst.MAX_LOOP; iL++)
-            {
-                newloop[iL] = iL == 0 ? true : firstloop[iL - 1];
-            }
+            // a loop advances when every faster (inner) loop restarts: LOOP5 always, LOOP4 when LOOP5 is at 0, ...
+            newloop[Konst.MAX_LOOP - 1] = true;
+            for (int iL = Konst.MAX_LOOP - 2; iL >= 0; iL--)
+                newloop[iL] = newloop[iL + 1] && firstloop[iL + 1];
             Action.Oscill = false;
             Action.Save = Set.Store.Save;
             Action.StartSpc = firstloop[0]&&firstloop[1]&&firstloop[2]&&firstloop[3]&&firstloop[4];

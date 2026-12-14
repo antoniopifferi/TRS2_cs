@@ -34,6 +34,7 @@ namespace TRS2 {
             int numDet = Set.Spc.NumDet;
             int numBoard = Set.Spc.NumBoard;
             double binWidth = Set.Spc.BinWidth;
+            double att = Math.Pow(10, -Run.data!.Att / 10); // Data.Att read once per acquisition
 
             for (int ibd = 0; ibd < numBoard; ibd++) {
                 for (int id = 0; id < numDet; id++) {
@@ -51,7 +52,7 @@ namespace TRS2 {
 
                     int offset = ibd * numDet * numBins + id * numBins;
                     for (int ib = 0; ib < numBins; ib++) {
-                        double value = Konst.TEST_AREA * _seconds / area * _dataD[ib];
+                        double value = Konst.TEST_AREA * att * _seconds / area * _dataD[ib];
                         value *= 1 - Konst.TEST_NOISE + Konst.TEST_NOISE * (2 * Random.Shared.NextDouble() - 1);
                         _staging[offset + ib] = (TypeData)value;
                     }
