@@ -1,59 +1,96 @@
 # TRS2 architecture
 
 C# (WPF, .NET 10) rewrite of the ANSI C / LabWindows TRS programme (repo `antoniopifferi/TRS`, sources in `SOURCES/`, mainly `Measure.c`).
-The C code is a read-only reference: port behaviour, not code. Fix its known quirks instead of copying them (see `port-map.md`).
-Coding style: see `.github/copilot-instructions.md` (short, compact, public fields, minimal checks).
+The C code (branch `SwabAP`) is a read-only reference: port behaviour, not code. Fix its known quirks instead of copying them (see `port-map.md`).
+This file says how things work. Plan and reasons: `strategy.md`. Coding rules: `rules.md`.
+Parts marked **[planned]** are decided but not in the code yet; the letter is the stage in `strategy.md`.
 
 ## Threads
 - **GUI thread**: WPF pages only. Never talks to hardware. Only sets flags (`Continue`, `Abort`, ...) and shows cached values.
-- **Worker thread**: runs one user action at a time (`Run.Measure`, `Run.Step`, later `Run.Oscill`, ...). Actions never overlap.
+- **Worker thread**: runs one user action at a time (`Run.Measure`, `Run.Oscilloscope`, later `Run.Step`). Actions never overlap.
   Only this thread sends commands to hardware, so no locks are needed for commands.
-- **Background tasks** (`Workers.StartLongRunning`): acquisition readout, data saving, later the stepper position tracker.
-  Errors are re-thrown on the worker with `Workers.ThrowIfFailed()`.
-- Flags written by the GUI and read by the worker are `volatile`. `Run.Abort` (`public static volatile bool`) is cleared at the start of `Measure`, checked at each loop pass and in `Step.WaitPos`.
-- Display updates are throttled (a few Hz), independent of the acquisition rate.
+- **Acquisition task**: one background task inside `Spc` (`Acquire`), the only one. It fills the ring buffer of `Data`; the worker empties it (`CopyArchive`, `CopyTemp`).
+- `Run.Check()` is called in every wait loop: it leaves on `Run.Abort` or on an error of the acquisition task.
+- `Run.Abort` is `volatile` and cleared at Init. `Continue` is still a plain field in `Set.Display`: it moves to `Run` as `volatile` **[planned, A]**.
+- Display **[planned, E]**: it gets a copy of the data and refreshes a few times per second. Today `UpdatePlot` uses `Dispatcher.Invoke`, so the worker waits for each repaint.
+
+## Errors
+Any error is an exception. It leaves `Init` or `Loop`, is caught once in `Run.Measure`, `Close` puts the system at rest, then the pop-up is shown and `set/Error.log` is written.
+- `Err.Check(ret, device, message)` for vendor DLLs that return a code. `DevError` carries device, function and code.
+- `AbortError` is the same path without pop-up.
+- In `Close` each action is independent (`Safe`): a failure does not stop the others.
+- **[planned, A]** Pop-ups and questions go through `Display`: today `Err` and `Store` use `MessageBox` directly, against the rule that the core has no WPF.
+
+## Settings: `Set` and `P` **[planned, A]**
+- `Set`: what the GUI shows and edits, saved in `set/TRS2.json`.
+- `P`: copy of `Set` made at Init, never changed during the run. The core reads only `P`. The same copy is saved next to the `.DAT`.
+- What changes during a run (`Loop.Actual`, `Continue`) lives in `Run`, not in the settings.
+- Take care: some `Set` classes have GUI hooks that act on the global `Set` (`FillRoi`, `NumDet`). Making the copy must not trigger them.
+- Today the core reads `Set` directly. Only the ROI table is frozen.
 
 ## Main loop
-Same structure as C `KernelGen`: for each loop index, `loopGet` → `decideAction` → execute the `Action` flags in a fixed order.
+Same structure as C `KernelGen`: for each loop pass, `LoopGet` → `DecideAction` → execute the `Action` flags in a fixed order.
 New features are added as new `Action` flags, not as special cases inside the loop.
 Loop order (Dec 2026): LOOP5 (index 4) is the fastest, inner loop; LOOP1 (index 0) the slowest, outer loop. `LoopGet` splits the counter from LOOP5 down;
 in `DecideAction` a loop is new (its steppers move) when every faster loop is at 0 (`newloop[iL] = newloop[iL+1] && firstloop[iL+1]`).
 The data file follows this order: the archive of each loop pass is written in measurement order.
+With `Invert`, the file still follows the measurement order, and the sub-header has the pass number, not the inverted one (as in C).
+
+## Acquisition and movement **[planned, B]**
+Rule: a histogram is acquired entirely after the last movement, except in a loop with `Cont`.
+- `spc.Start(time, num)` acquires exactly `num` histograms, then the task ends. `num` = loop passes before the next movement, from `DecideAction`. Step-and-measure: 1. Nothing moves: all passes, without dead time.
+- Fixed order in a pass: move → Trim before Break → Break (Oscilloscope) → Trim after Break → `Start` if something changed → take the histogram → ROI, display, save.
+- `Cont` loops: `Start` first, then the steppers start, and the real position goes in `Acq`.
+- Today `Start` is called only at the first pass and the task runs freely, so after a move the kernel can take a histogram measured before or during it.
+
+`Acq`: one small record per histogram, in a ring parallel to the data. Loop indices, start time, effective time, overflow, position of each stepper.
+Used by the sub-header, by Trim (counts per second) and by continuous scans.
 
 ## Step (stepper / actuator)
 Abstract `Step` + one subclass per device (`StepMicro`, `StepTest`). The base class has the logic, subclasses only the device I/O (`...Dev` methods).
+Everything that takes a number is a `Step`: motors, Leoni switch, Manny, wavemeter, DMD. There is no Switch class.
+**[planned, F]** Devices without position readout: `TellPosDev` returns the goal after a fixed settling time.
+**[planned, D]** Devices on the same COM port share it through one small `Com` class (opened by the first, closed by the last).
 No `Task` inside `Step`: the controller is already asynchronous, so starting a move just means not waiting for it.
 
 | Method | Meaning | C original |
 |---|---|---|
 | `Go(goal)` | clamp to `MinHw/MaxHw`, store direction, send the command, return immediately | `MoveStep(Wait=FALSE)` |
-| `WaitPos(pos)` | poll every 20 ms until the position has **passed** `pos` in the move direction, or stalled (no change for max(2/`FreqActual`, 0.5 s): message on Display), or `Run.Abort` (then `Stop`) | `WaitPos` |
+| `WaitPos(pos)` | poll every 20 ms until the position has **passed** `pos` in the move direction, or stalled (no change for max(2/`FreqActual`, 0.5 s): message on Display). Leaves with an error on `Run.Abort`; `Close` then stops the motor | `WaitPos` |
 | `Wait()` | `WaitPos(Goal)` | `WaitStep` |
 | `Move(goal)` | `Go(goal); Wait();` | `MoveStep(Wait=TRUE)` |
 | `Stop()` | send stop, `Dir = 0`, then `Tell()` (the motor decelerates) | `StopStep` |
 | `Tell()` | real position from the device, cached in public `Pos` and shown on the Display page | `TellPos` |
 | `SetVel(freq)` | set speed; set per motion (CONT, Trim), restore `Freq` afterwards | `SetVel` |
-| `Estimate(t)` | position from time: trapezoid profile (`FreqMin`, `FreqDelta`, `FreqActual`) from the last real `(t0, p0)` | new, phase 4 (with Trim) |
+| `Estimate(t)` | position from time: trapezoid profile (`FreqMin`, `FreqDelta`, `FreqActual`) from the last real `(t0, p0)` | new, planned (E) |
 
 Public fields: `Pos` (last real position, hardware steps), `Goal`, `Dir` (+1, -1, 0 = not moving), `FreqActual`.
 `Go` computes `Dir` from the cached `Pos`; if `Dir == 0` nothing is sent and `WaitPos` returns at once.
 The position is shown on the Display page only at the end of `WaitPos` and in `Stop`, not at every poll.
-Stepper `Mode`: `SINGLE` and `CONT` move and wait one at a time; `MULTI` steppers are started together and waited afterwards (C: `Mode != STEP_MULTI`). Real continuous motion (`StartCont`/`WaitCont`) is phase 2.
+Stepper `Mode`: `SINGLE` and `CONT` move and wait one at a time; `MULTI` steppers are started together and waited afterwards (C: `Mode != STEP_MULTI`). **[planned, B]** `CONT` disappears from `Mode`: continuous motion is decided only by `Loop.Cont` (NONE, STEP, RANGE). The motion itself (`StartCont`/`WaitCont`) comes in H.
 
 Usage patterns:
 - Multi-step: `Go` for all steppers, then `WaitPos` for all.
-- Continuous: `SetVel; Go(stop); spc start; WaitPos(intermediate)...; WaitPos(stop)`.
+- Continuous: `SetVel; spc start; Go(stop); WaitPos(intermediate)...; WaitPos(stop)` (same order as C).
 - Trim CONT: `Go(far); loop { wait time/spc/pos; measure; if (success) { Stop(); break; } }; Tell(); Move(best)`.
 - Run.Step: `Init; Move(goal); [Oscill]; [Move(home)]; Close`.
 
-Slow position readout (up to ~50 ms): use `Estimate(t)` for real-time decisions. Real readings are timestamped at the midpoint between request and reply and reset `(t0, p0)`.
-Later (phase 5): a per-stepper tracker task polls `Tell` during motion (then `Go/Stop` need a lock on the port); fast acquisitions are timestamped and given positions afterwards by interpolation between real readings.
+Slow position readout (up to ~50 ms) **[planned, E]**: use `Estimate(t)` for real-time decisions. Real readings are timestamped at the midpoint between request and reply and reset `(t0, p0)`.
+Later (H): positions of fast acquisitions are interpolated between real readings, using the times in `Acq`.
 Long-term: stepper pulses into a spare Time Tagger input for exact positions in the photon time base.
 
 Why no threads in `Step`: an earlier version ran each move in a `Task` with a `CancellationTokenSource`; it was replaced (Dec 2026) because only blocking moves were used, it had a dispose/cancel race, and polling for exact equality could hang forever.
 
 ## Spc (acquisition)
-Abstract `Spc` + devices (`SpcSwab`, `SpcTest`). For fast continuous scans: acquire continuously and split into time bins; no start/stop per acquisition.
+Abstract `Spc` + devices (`SpcSwab`, `SpcTest`, `SpcDos`). The base class has the task and the ring, subclasses only the device I/O (`...Dev` methods).
+Order in the task: `WaitDev` → `GetDev` → `RestartDev` → `CopyDev`. The restart comes before the copy, to keep the dead time short.
+`SpcDos` simulates a realistic measurement from `DosPage`. `Data.Att` (dB) is the attenuation set by `StepTest` and applied by `SpcTest` and `SpcDos`.
+No `static` variables in `Spc`, `Step` or `Data`: a second sensor must be possible later.
+
+## Data file **[planned, C]**
+Exact TRS `.DAT`: header 764 bytes, then for each loop pass and each page an optional sub-header of 204 bytes and the histogram (`uint`, 4 bytes per bin). Packed, no padding.
+The header has room only for LOOP3-5 (compatibility with FIT). All settings are in the `.json` with the same name.
+Today `Store` writes 256 bytes, almost all zero, and no sub-header.
 
 ## Roi (Region of Interest)
 A ROI is a page (histogram) plus a range `First..Last` (bins). 32 ROIs, used by the Display (all ROIs) and by Trim (one ROI, by index).
@@ -70,20 +107,3 @@ Three layers, one job each:
 Cost: a few µs per ROI, so results are recomputed each loop, never cached across loops. `CalcRoi` runs in `Loop` (`Action.CalcRoi`) and in `Oscill`; `Display.Roi` via `Action.DisplayRoi`.
 Trim calls `roi[i].Calc` for its own ROI only and does not display. `Run.CheckTrim()` (Measure only) stops at Init if a Trim in use (`Step >= 0`) points to a ROI that is not `Valid`. `Trim.Roi` defaults to 0 (ROI_01).
 Results live only in `Run.roi` and in the Display rows: never in `Set`, never saved.
-
-## Phases
-0 Scope · 1 Core cleanup (Step API, flags, Close, errors) · 2 Measure parity with C (same settings → same data) · 3 Run.Step · 4 Trim · 5 Performance (tracker, continuous fast scans, background saving) · 6 Extras.
-Each phase: port → test with `StepTest`/`SpcTest` → test on hardware → update `port-map.md` → commit.
-
-## Status
-- Phase 1 partly done: Step API (`Go`/`WaitPos`/`Wait`/`Move`/`Stop`/`Tell`), `Run.Abort`, `MULTI` moves, steppers closed at end of `Measure`.
-- Open in phase 1: `Abort` in `Run.Oscill`; try/finally in `Measure` so devices are closed after an exception; GUI Abort button; `Set.Display.Continue` volatile.
-- To check on hardware: MICRO with negative goals (`MoveDev` sends `goal - 1`); a "stopped at" message on Display reveals it.
-- ROI done (Dec 2026): `Set.Roi`/`RoiMode`/`Range`, `Roi.Calc`, `Run.InitRoi`/`CheckTrim`/`CalcRoi`, `Display.Roi`, ROI table and zoom box on `DisplayPage`.
-- Postponed: non-blocking, throttled display (`UpdatePlot` still uses `Dispatcher.Invoke`, so the worker waits for each repaint).
-- `.github/copilot-instructions.md` still has an old "Step Movement Behavior" section (task-based moves): to be deleted by hand (protected file).
-
-## Working method
-- One chat per task (e.g. "port AutoTrim"); first message: read `CLAUDE.md`, `doc/architecture.md`, `doc/port-map.md`.
-- Explain the C behaviour and agree a plan before porting; then implement, review the diff, test on simulators and hardware.
-- At the end of each task: update this file (decisions) and `port-map.md` (status), then commit.

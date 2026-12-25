@@ -1,0 +1,145 @@
+# TRS2 strategy
+
+Plan for replacing TRS (ANSI C, LabWindows) with TRS2 (C#). Approved by Antonio on 25 Dec 2026. It replaces the old "Phases" and "Status" of `architecture.md`.
+This file says **why, what and in which order**. How things work is in `architecture.md`, what is ported in `port-map.md`, how to write code in `rules.md`.
+
+## 1. Goal
+- Replace TRS on every setup still in use, and run for at least 10 years.
+- Keep the spirit of TRS: one readable kernel, five loops, generic devices, no ceremony, a plain GUI.
+- First setup to move: **Swabian Time Tagger + steppers + Trim**.
+- TRS stays untouched and in use until TRS2 has replaced it on each setup.
+
+## 2. Assessment
+
+### TRS
+Reference version: branch `SwabAP` (30 Oct 2026). Its `Measure.c`, `MEASURE.H`, `Trs.c` and `TRS.h` are identical to the local ones.
+
+| Good: keep it | Bad: leave it behind |
+|---|---|
+| `KernelGen`: the whole measurement in 88 lines, readable from top to bottom | Special cases inside the kernel (Mamm, SC1000, DMD, OMA, ADC...): about 70 of the 312 lines of `DecideAction` |
+| `DecideAction`: first *decide*, then *do*. New features are new flags | One file of 12,639 lines. A new stepper means about 8 `switch` blocks to edit, plus header and GUI |
+| Five generic loops: any device on any loop | One branch per setup: 23 branches, some with work never merged (`Solus_optode` 26 commits, `BinaryTrim` 19) |
+| Same function names for every device (`Init`, `Move`, `Wait`, `TellPos`, `Close`) | `ErrHandler` shows a message and then goes on measuring |
+| `CompleteParmS`: all parameters fixed at the start, in one structure `P` | Waits that can hang (a serial read without timeout, a position that must match exactly) |
+| Position, Break and Trim files: simple text, flexible | GUI and measurement in one thread: slow display, Abort only when the GUI is read |
+| `TEST` device: runs without hardware | 32-bit: almost all vendor DLLs in the repository are 32-bit |
+
+### TRS2 today
+About 2,000 lines of C# and 900 of XAML, versus about 15,000 lines of C.
+
+| Good | To fix |
+|---|---|
+| `Run`: Init → Loop → Close, as readable as `KernelGen` | **Data and position can go out of step** (section 3, change 1) |
+| `Step`: `Go` and `Wait` separated, no threads, stall and Abort handled | **Data files are not TRS files**: 256-byte header, almost empty (TRS: 764, plus 204 per curve) |
+| A new device is one small class (`StepMicro` has 54 lines) | Settings are read live: editing a loop during a measurement can stop it with an error |
+| Acquisition in the background, with a ring buffer | Downward loops (First > Last) go up instead: 5→0 gives 5, 6, 7, 8, 9, 10 |
+| Errors stop the measurement, close everything, then show the message | A stepper with Loop = NONE stops the measurement with an error |
+| `SpcDos`: a realistic simulator, better than `TEST` in TRS | Steppers do not return Home at the end; the file tag is not increased |
+| ROI table frozen at Init; results sent to the GUI by events | `Err` and `Store` open Windows pop-ups from the core |
+| Settings in readable JSON | The worker waits for every plot refresh |
+
+Seen by running the real core classes on the simulators: the data/position problem, the settings edited during a run, the downward loop, the Loop = NONE error and the missing return to Home. The other points come from reading the code.
+
+## 3. Architecture changes
+In order of importance. Changes 1-4 come before any further porting, because everything else rests on them.
+
+**1. Acquire only when nothing moves.**
+Today the acquisition runs freely from the first loop pass and its histograms wait in a queue. After a stepper move, the kernel takes the next one in the queue, which was measured before or during the move.
+Test on the simulator, attenuator from 0 to 50 dB, 0.2 s per move, 0.1 s per acquisition:
+
+| Set (dB) | 0 | 10 | 20 | 30 | 40 | 50 |
+|---|---|---|---|---|---|---|
+| Today | 0.0 | 4.0 | 9.0 | 14.0 | 18.9 | 24.0 |
+| With the change | 0.0 | 10.0 | 20.2 | 29.9 | 39.5 | 49.5 |
+
+New rule: `spc.Start(time, num)` acquires exactly `num` histograms, where `num` is the number of loop passes before the next movement (1 in a step-and-measure scan). Moves, Trim and Break happen between two `Start`. Only a loop with `Cont` on acquires while moving. A prototype took about 15 lines.
+
+**2. One frozen copy of the settings, `P`.**
+At Init, `P` = copy of `Set`. The whole core reads `P`, the GUI edits `Set`. It is the TRS idea (`P` completed at the start). The same copy is saved next to the data file. What changes during a run (`Loop.Actual`, `Continue`) moves from `Set` to `Run`.
+
+**3. A small record for every acquisition, `Acq`.**
+Loop indices, start time, effective time, overflow, real position of each stepper. It travels with its histogram. It fills the TRS sub-header, gives Trim true counts per second, and gives continuous scans their real positions. It is also the hook for time stamps from White Rabbit or other sensors.
+
+**4. A core without Windows, and a `test/` console programme.**
+Pop-ups go through `Display`, like texts already do. Then a small console programme runs 5-6 standard scans on the simulators and prints pass or fail in less than a minute. It is the safety net for every change, and for students.
+
+**5. Everything that takes a number is a `Step`.**
+Leoni switch, Manny, wavemeter and DMD included. The Switch class disappears. Devices that cannot tell their position use a fixed settling time. Devices on the same COM port share it through one small `Com` class: today two axes on one port cannot both open it.
+
+**6. A new device = one file + one line.**
+One file in `src/step` or `src/spc`, one line in the list that creates devices, its name in the GUI list, and settings only if needed. No plug-ins, no interfaces, no reflection.
+
+**7. 64-bit only, one file per vendor DLL.**
+In the TRS repository only MultiHarp, TimeHarp 260 and the wavemeter have a 64-bit DLL. HydraHarp, SPC130, SC1000, Standa, PI and the DMD library need a 64-bit version from the vendor, or a direct serial protocol. **Check this before promising a device**: it is the main external risk.
+
+**8. Data file: exact TRS `.DAT` + settings `.json` with the same name.**
+Existing analysis tools keep working. The TRS header holds only LOOP3-5, the JSON holds everything.
+
+**9. Display never slows the measurement.**
+It gets a copy of the data and refreshes a few times per second. Needed for Trim and fast scans.
+
+**10. Continuous motion decided in one place.**
+`Loop.Cont` (NONE, STEP, RANGE) as in TRS. `Step.Mode` keeps only SINGLE and MULTI. Today both have a CONT option.
+
+### Not to do
+Dependency injection, interfaces, async/await in the core, threads inside devices, a database, a graphic redesign, general "just in case" options.
+
+## 4. What we port
+
+| | Port | Drop |
+|---|---|---|
+| Acquisition | Swabian, MultiHarp, HydraHarp, SPC130, SC1000, TEST, DOS | SPC300, SPC630, Varro, Silena, TimeHarp, SPADlab, NIRSBox, LUCA, BCD, DEMO |
+| Step | MICRO, Arduino, Standa, PI, Leoni, Manny, wavemeter, DMD (if doable), TEST | LPT, Newport, TIO, MIO, FPM, PWM, delayers, AOTF, NKT, ESP300, LT900, Chameleon, monochromator, ATT_LUCA, other switches |
+| Kernel | Loops, Trim, ROI, Oscilloscope, Break, Invert, continuous motion, flow, Jump, Sync, page of each detector | `KernelMamm`, `KernelMoxy`, geometry, layout and protocol, presentation, ReInit of SC1000 inside the loop, OMA, Ophir, ADC, Chrono |
+
+A dropped device can come back later as one new file. Page filter without geometry: a simple table, detector → page (-1 = discard).
+
+## 5. Plan
+Stages in order. F can run in parallel from the end of B. Size: S = one chat, M = 2-3 chats, L = more.
+
+| Stage | What | Done when | Size |
+|---|---|---|---|
+| **A. Safety net** | Changes 4 and 2. Keep a few real `.DAT` files from TRS, with their settings, as reference. On GitHub, make the current TRS version the default branch | The console programme runs the standard scans | M |
+| **B. Kernel** | Changes 1, 3 and 10. Downward loops, Loop NONE, Invert, Break, Home at the end, skip Oscilloscope, file tag | All standard scans pass, including the attenuator scan above | M |
+| **C. Data file** | Change 8 | Same settings → header equal to TRS, field by field; an analysis tool opens the file | S |
+| **D. Swabian + MICRO** | Shared COM port, effective time from the Time Tagger, SplitFile, tests on hardware | Same sample measured with TRS and TRS2 gives the same curves within noise | M |
+| **E. Step and Trim** | `Run.Step`, change 9, then Trim: first area, then width | Trim reaches the same position as TRS on the real setup. Decide whether to include the binary search of branch `BinaryTrim` | L |
+| **★ Milestone 1** | **First setup on TRS2.** TRS stays installed beside it as a fallback | Two weeks of normal use without going back to TRS | |
+| **F. Small devices** | Arduino, Leoni, Manny, wavemeter, then Standa and PI. One device per chat, good for students | `rules.md` checklist passed, tested on the device | S each |
+| **G. Boards** | MultiHarp first (its 64-bit DLL is already there), then HydraHarp (similar library), SPC130, SC1000 | Same comparison as D | M each |
+| **H. Continuous and flow** | `Loop.Cont` STEP and RANGE, flow with Swabian and MultiHarp, then SPC130; Jump; page table; Sync; DMD last | Continuous scan equal to step scan within noise | L |
+| **I. Other setups** | One setup at a time, as in Milestone 1. Then TRS is archived | No setup needs TRS | |
+
+If a setup needs a device earlier, move that device up. The order of A to E does not change.
+
+**Every two years:** move to the new long-term .NET version. .NET 10 is supported until 14 Nov 2028 ([Microsoft](https://dotnet.microsoft.com/platform/support/policy)).
+
+## 6. Future ideas: not now
+None of these is planned. The table shows that the design leaves room for them.
+
+| Idea | Where it would enter | What we do today for it |
+|---|---|---|
+| Refined analysis | One more action after `CopyArchive`, on the histogram and its `Acq` | Nothing |
+| Instruments on another PC | A `StepNet` or `SpcNet` device that talks to a second TRS2 | Core without Windows (change 4) |
+| New visualization | One more listener of the `Display` events | Core never touches the GUI |
+| Other sensors, co-registration | A second `Spc` with its own `Data` | No new `static` variables in `Spc`, `Step`, `Data` |
+| White Rabbit timing | The start time in `Acq` comes from the hardware clock | `Acq` has a start time |
+
+## 7. Open questions
+The proposals are accepted as the working assumption. Questions 1, 3, 4, 5 and 6 need a fact from the lab: ask again when their stage starts.
+
+| # | Question | Needed for | Proposal |
+|---|---|---|---|
+| 1 | Which MICRO controller? TRS2 sends text (`1G100`), both TRS versions send 4 binary bytes | D | Support only the text one |
+| 2 | Sub-header effective time: TRS writes 0 unless the ADC is on | C | Write the true effective time |
+| 3 | Which Standa: 8SMC1 (USB) or 8SMC4 (COM)? TRS has both | F | Only 8SMC4 |
+| 4 | Which PI controller? | F | Serial protocol, without the old DLL |
+| 5 | Which Sync lines are really used? The parallel port has no simple access from modern Windows | H | Arduino digital line |
+| 6 | Source code of `dmd_dll` and `getbasis_dll`, to rebuild them at 64 bit? | H | Without it, no DMD |
+| 7 | Also save a small text table with the `Acq` records (loops, times, real positions)? | C | Yes, as an option. It would replace the wavemeter text file |
+
+## 8. Working method
+- One chat per task, named after the stage: "B: Invert loop".
+- First message: read `CLAUDE.md`, `doc/strategy.md`, `doc/rules.md` and the part of `port-map.md` involved.
+- Explain what TRS does → agree the change → write it → run `test/` → test on hardware → update `port-map.md` → commit.
+- This file changes only when a decision changes.

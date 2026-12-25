@@ -1,81 +1,103 @@
 # TRS → TRS2 port map
 
-C functions refer to `TRS/SOURCES/Measure.c` unless noted. Status: `todo` · `partial` · `ported` (simulators) · `hw` (tested on hardware) · `skip` (not planned).
-Devices kept: steppers **MICRO**, **TEST**; acquisition **SWAB** (Swabian Time Tagger), **TEST**. Others are `skip` until needed. *(To confirm.)*
+C functions refer to `TRS/SOURCES/Measure.c`, branch `SwabAP`. The stage (A-I) is the one in `strategy.md`.
+Status: `todo` · `partial` · `ported` (simulators) · `hw` (tested on hardware) · `drop` (not ported).
 
 ## Main flow
-| C | C# | Status | Notes |
-|---|---|---|---|
-| `Measure`, `KernelGen` | `Run.Measure` | partial | |
-| `SetLoopActual`, `CalcLoopIndex` | `Run.loopGet` | partial | loop `Invert` (`InvertIndex`) not yet; order: LOOP5 inner (fastest), LOOP1 outer |
-| `DecideAction` | `Run.decideAction` + `Run.Action` | partial | see action table below |
-| `Oscilloscope`, `RunOscilloscope` | `Run.Oscill` | partial | no Abort yet |
-| `RunDoStep`, `DoStep` | `Run.Step` | todo | phase 3 |
-| `GetCommand` (Continue/Abort) | `Set.Display.Continue`, `Run.Abort` | partial | `Run.Abort` checked in the loop and in `WaitPos`; no GUI button yet; `Continue` not `volatile` |
-| `CompleteParmS` | `Set` | partial | |
-| `CloseMeasure` | end of `Run.Measure` | partial | steppers never closed |
-| `InitBreak` | | todo | breaks with oscilloscope |
-| `CheckJump` | | todo | decide if needed |
+| C | C# | Status | Stage | Notes |
+|---|---|---|---|---|
+| `Measure`, `KernelGen` | `Run.Measure` | partial | B | acquisition and movement to be tied together, see `architecture.md` |
+| `CompleteParmS` | `Set`, then `P` | partial | A | frozen copy `P` missing |
+| `SetLoopActual` | `Run.LoopGet` | partial | B | LOOP5 inner, LOOP1 outer. `Invert` missing |
+| `CalcLoopIndex` | `Acq` | todo | B | loop numbers for the sub-header |
+| loop part of `CompleteParmS` | `Set.Loop.Num`, `Step.InitPos` | partial | B | First > Last goes up instead of down; Delta = 0 not handled; a stepper with Loop NONE gives an error |
+| `DecideAction` | `Run.DecideAction` + `Run.Action` | partial | B | see the action table |
+| `Oscilloscope`, `RunOscilloscope` | `Run.Oscill`, `Run.Oscilloscope` | ported | | `SkipOscill` missing (B) |
+| `GetCommand` | `Run.Abort`, `Set.Display.Continue` | ported | A | buttons work; `Continue` to be moved to `Run` as `volatile` |
+| `CloseMeasure` | `Run.Close` | partial | B | closes everything also after an error; steppers do not go back Home |
+| `UpdateTag` | | todo | B | file tag + 1 after each measurement |
+| `Autorun` | | todo | B | repeat until Abort. To confirm |
+| `ErrHandler`, `Failure` | `Err` | ported | A | C goes on after `ErrHandler`; C# stops. Pop-up to be moved out of the core |
+| `RunDoStep`, `DoStep` | `Run.Step` | todo | E | |
+| `InitBreak` | | todo | B | Break at every step, or from a file |
+| `CheckJump` | | todo | H | C fills the skipped part of the file with zeros |
+| `InitFilter`, `DataCopy` | `Data` | todo | H | only a table detector → page (-1 = discard), without geometry |
 
 ## Action flags (`DecideAction`)
-| C flag | C# | Status |
-|---|---|---|
-| `MoveStep`, `WaitStep` | `Action.moveStep` | ported: `MULTI` steppers move together |
-| `StartCont`, `WaitCont` | | todo |
-| `Trim` | | todo (phase 4) |
-| `Break` | | todo |
-| `SpcTime`, `SpcReset`, `SpcStop`, `SpcOut`, `WaitEnd` | `startSpc`, `stopSpc` | partial |
-| `DataSave` | `Action.Save` | partial |
-| `DisplayPlot`, `DisplayRoi`, `DisplayStatus` | `displayPlot`, `Action.CalcRoi`, `Action.DisplayRoi` | partial: ROI ported, status todo |
-| `CheckJump`, `DoJump` | | todo / decide |
-| `WaitChrono` | | todo / decide |
-| `MoveSwitch`, `StartSync`/`StopSync`, `StartOma`/`StopOma`, `Ophir`, `StartAdc`/`WaitAdc`, `StartFlow`/`StopFlow`/`SpcFlow`, `*Mamm*`, `ScReInit.*`, `SwabNewFile`, `ReconsPy`, `NewFrame`, `ReadUIR` | | skip / decide |
+| C flag | C# | Status | Stage |
+|---|---|---|---|
+| `MoveStep`, `WaitStep` | `Action.MoveStep`, `Action.Step` | ported | |
+| `SpcTime`, `SpcReset`, `SpcStop`, `SpcOut`, `WaitEnd` | `Action.StartSpc`, `Action.StopSpc`, `Action.CopyArchive` | partial | B |
+| `Break` | | todo | B |
+| `Trim` | | todo | E |
+| `DataSave` | `Action.Save` | partial | C |
+| `DisplayPlot`, `DisplayRoi` | `Action.DisplayPlot`, `Action.CalcRoi`, `Action.DisplayRoi` | ported | |
+| `StartCont`, `WaitCont` | | todo | H |
+| `StartFlow`, `SpcFlow`, `StopFlow` | | todo | H |
+| `CheckJump`, `DoJump` | | todo | H |
+| `StartSync`, `StopSync` | | todo | H |
+| `SwabNewFile` | | todo | D |
+| `MoveSwitch` | `Action.Step` | drop | Leoni becomes a `Step` |
+| `*Mamm*`, `ScReInit.*`, `*Oma`, `Ophir`, `*Adc`, `WaitChrono`, `NewFrame`, `ReconsPy`, `ReadUIR` | | drop | |
 
 ## Step
-| C | C# | Status | Notes |
-|---|---|---|---|
-| `InitStep`, `CloseStep` | `Step.Init`, `Step.Close` | ported | `Close` called at end of `Run.Measure` |
-| `InitPos` | `Step.InitPos` | ported | |
-| `DefineHome` | | todo | |
-| `CalcGoal` | `Step.CalcGoal` | partial | loop invert missing |
-| `MoveStep`, `WaitStep`, `WaitPos` | `Step.Go`, `Step.WaitPos`, `Step.Wait`, `Step.Move` | ported | passed-goal or stall (max(2/freq, 0.5 s)) or `Run.Abort` |
-| `StopStep`, `TellPos`, `SetVel` | `Step.Stop`, `Step.Tell`, `Step.SetVel` | ported | |
-| `StartCont`, `WaitCont` | | todo | speed per loop; `CONT_STEP` / `CONT_RANGE` |
-| — | `Step.Estimate` | todo | new: position from time |
-| `*Micro` (`InitMicro`, `MoveMicro`, `TalkMicro`, ...) | `StepMicro` | partial | check `goal - 1` for negative goals on hw |
-| other devices (`*Newp`, `*Tio`, `*Pi`, `*Standa`, `*Ard`, `*Cham`, `*Esp300`, `*Pwm`, `*Mono`, ...) | | skip | |
+| C | C# | Status | Stage | Notes |
+|---|---|---|---|---|
+| `InitStep`, `CloseStep`, `InitPos` | `Step.Init`, `Close`, `InitPos` | ported | | |
+| `MoveStep`, `WaitStep`, `WaitPos` | `Step.Go`, `WaitPos`, `Wait`, `Move` | ported | | passed goal, stall (max(2/freq, 0.5 s)) or Abort |
+| `StopStep`, `TellPos`, `SetVel` | `Step.Stop`, `Tell`, `SetVel` | ported | | |
+| `CalcGoal` | `Step.CalcGoal` | partial | B | Invert missing |
+| `DefineHome` | | todo | F | needed only by Standa |
+| `StartCont`, `WaitCont` | | todo | H | speed for each loop |
+| — | `Step.Estimate` | todo | E | position from time |
+
+| Device | C | C# | Status | Stage | Notes |
+|---|---|---|---|---|---|
+| MICRO | `*Micro` | `StepMicro` | partial | D | C# sends text (`1G100`), C sends 4 binary bytes: which controller? Two axes on one COM not possible yet. Check `goal - 1` for negative goals |
+| Test | — | `StepTest` | ported | | also sets `Data.Att` |
+| Arduino | `*Ard` | | todo | F | text protocol, like MICRO in C#. C does not wait for the end of the move |
+| Leoni switch | `*SwitchLeoni` | | todo | F | `ch%d`, 57600 baud, no position readout |
+| Manny | `*Manny` | | todo | F | goal 1 = on, 2 = off; slow (waits of several seconds) |
+| Wavemeter | `*Wave` | | todo | F | only reads; needs the HighFinesse software running. 64-bit DLL available |
+| Standa | `*Standa`, `*Standa2` | | todo | F | two controllers: 8SMC1 (USB) and 8SMC4 (COM). 64-bit DLL needed. C waits for an exact position |
+| PI | `*Pi` | | todo | F | `MercLib.dll` is 32-bit: serial protocol instead |
+| DMD | `*DmdTx` | | todo | H | if doable: works with flow; own 32-bit DLLs to be rebuilt; parameters typed in a console |
+| all others | | | drop | | |
 
 ## Spc
-| C | C# | Status | Notes |
-|---|---|---|---|
-| `SpcInit`, `SpcClose`, `SpcReset`, `SpcTime`, `SpcStop`, `SpcWait`, `SpcOut`, `SpcGet` | `Spc` | partial | |
-| `*Swab` (`InitSwab`, `GetDataSwab`, `StartSwab`, ...) | `SpcSwab` | partial | |
-| `WaitEnd`, `WaitCount` | | todo | wait types: time, delay, spc, count, pos |
-| `CalcArea`, `CalcWidth`, `GetRange` | `Roi.Calc`, `Run.InitRoi` | ported | Area total counts; Peak, Width in ps; `Fract = 0` → Width = (Last-First)·BinWidth; range clipped |
-| other boards (`*Spc300`, `*Spcm`, `*Mharp`, `*Hydra`, `*TH260`, `*SC1000`, `*Spad`, `*Nirs`, `*Luca`, ...) | | skip | |
+| C | C# | Status | Stage | Notes |
+|---|---|---|---|---|
+| `SpcInit`, `SpcClose`, `SpcReset`, `SpcTime`, `SpcStop`, `SpcWait`, `SpcOut`, `SpcGet` | `Spc` | partial | B | `Start(time, num)` |
+| `CalcTime` | `Acq` | todo | B | effective time of each board |
+| `WaitEnd`, `WaitCount` | | todo | H | C: time, delay, spc, count, pos, marker. TRS2 today: spc only |
+| `CalcArea`, `CalcWidth`, `GetRange` | `Roi.Calc`, `Run.InitRoi` | ported | | Area in counts; Peak, Width in ps; `Fract = 0` → Width = (Last-First)·BinWidth |
 
-## Trim (phase 4)
+| Board | C | C# | Status | Stage | Notes |
+|---|---|---|---|---|---|
+| Swabian | `*Swab` | `SpcSwab` | partial | D | missing: effective time, SplitFile |
+| Test, DOS | `*Test` | `SpcTest`, `SpcDos` | ported | | `SpcDos` is new |
+| MultiHarp | `*Mharp` | | todo | G, H | `mhlib64.dll` is in the TRS repository. Flow (T3) in H |
+| HydraHarp | `*Hydra` | | todo | G | library similar to MultiHarp. 64-bit DLL needed |
+| SPC130 | `*Spcm` | | todo | G, H | `SPC130` and `SPC630` share the code. 64-bit DLL needed. Flow in H |
+| SC1000 | `*SC1000` | | todo | G | 64-bit DLL needed. The most special cases in C: port only the plain histogram first |
+| all others | | | drop | | |
+
+## Trim (E)
 | C | C# | Status | Notes |
 |---|---|---|---|
-| `InitTrim` | `Trim.Init` | todo | C bug: `numread` incremented for every loop value; "not enough points" check is inside the read loop |
-| `AutoTrim` | `Trim.Auto` | todo | several commented "patch" variants for the CONT end; rewrite cleanly with `Go/Stop/WaitPos` |
-| `CheckTrimGoal` | `Trim.Check` | todo | `TARGET_AREAWIDTH`: dangling `else` in the nested `if` — check intended logic |
+| `InitTrim` | `Trim.Init` | todo | C bug: `numread` grows for every loop value; the "not enough points" check is inside the read loop |
+| `AutoTrim` | `Trim.Auto` | todo | several commented patches for the end of CONT: rewrite cleanly with `Go`, `Stop`, `WaitPos` |
+| `CheckTrimGoal` | `Trim.Check` | todo | `TARGET_AREAWIDTH`: the `else` belongs to the inner `if`, check the intended logic. Counts are divided by the effective time |
 | `SaveTrim` | `Trim.Save` | todo | |
+| branch `BinaryTrim` (2019) | | decide | binary search, "working on DOS", never merged in `SwabAP` |
 
 ## Data and display
-| C | C# | Status | Notes |
-|---|---|---|---|
-| `InitMem`, `CloseMem`, `DataCopy` | `Data` | partial | |
-| `InitDataFile`, `DataSave`, `CompileHeader`, `CloseDataFile` | `Store` | partial | decide: keep the C file format for existing analysis tools? |
-| `InitDisplay`, `DisplayPlot`, `DisplayRoi`, `DisplayStatus` | `Display` + `DisplayPage` | partial | ROI table (REF/SIG/REFSIG_/MANUAL), Ref/Sig box, zoom box ported; status todo |
-
-## Open points
-| Item | Phase | Notes |
-|---|---|---|
-| `Abort` in `Run.Oscill` | 1 | loop checks only `Continue` |
-| try/finally in `Run.Measure` | 1 | close steppers/spc/store after an exception |
-| GUI Abort button, `volatile` `Set.Display.Continue` | 1 | |
-| MICRO negative goals | hw | `StepMicro.MoveDev` sends `goal - 1`; check what `TellPos` reports |
-| `Step.Estimate(t)` | 4 | with Trim |
-| non-blocking, throttled display | 4 | `UpdatePlot` uses `Dispatcher.Invoke`; matters for Trim timing |
-| delete "Step Movement Behavior" in `.github/copilot-instructions.md` | — | by hand, protected file |
+| C | C# | Status | Stage | Notes |
+|---|---|---|---|---|
+| `InitMem`, `CloseMem` | `Data` | ported | | |
+| `InitDataFile`, `DataSave`, `CloseDataFile` | `Store` | partial | C | histograms saved |
+| `CompileHeader` | `Store.CompileHead` | todo | C | today 256 bytes almost empty; TRS: 764 |
+| `CompileSub` | | todo | C | 204 bytes. `TimeEff` is 0 in C unless the ADC is on; `RoiLambda` carries the position of the first MICRO |
+| `SaveSet`, `LoadSet` | JSON | ported | C | copy next to the `.DAT` missing |
+| `InitDisplay`, `DisplayPlot`, `DisplayRoi` | `Display` + `DisplayPage` | ported | E | plot refresh still blocks the worker |
+| `DisplayStatus`; plot, ROI and status every N loops | | todo | E | |
