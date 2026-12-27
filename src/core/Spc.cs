@@ -5,7 +5,7 @@ using TypeData = System.UInt32; // 4 bytes
 
 namespace TRS2 {
     public abstract class Spc {
-        private readonly Data data = Run.data;
+        private readonly Data data = Run.data; //ASK is this needed? why not just use Run.data directly?
         public bool isTrash = false;
         private Task? acquisition;  // producer: its exception is kept and rethrown by CheckError/Stop
         private volatile bool running;

@@ -1,19 +1,19 @@
 # TRS → TRS2 port map
 
-C functions refer to `TRS/SOURCES/Measure.c`, branch `SwabAP`. The stage (A-I) is the one in `strategy.md`.
+C functions refer to `TRS/SOURCES/Measure.c`, branch `SwabAP`. The stage (A-I) is the one in `strategy.md`, `low` = low priority, no fixed stage.
 Status: `todo` · `partial` · `ported` (simulators) · `hw` (tested on hardware) · `drop` (not ported).
 
 ## Main flow
 | C | C# | Status | Stage | Notes |
 |---|---|---|---|---|
 | `Measure`, `KernelGen` | `Run.Measure` | partial | B | acquisition and movement to be tied together, see `architecture.md` |
-| `CompleteParmS` | `Set`, then `P` | partial | A | frozen copy `P` missing |
+| `CompleteParmS` | `Set`, then `P` | partial | low | frozen copy `P` missing (change 2, low priority) |
 | `SetLoopActual` | `Run.LoopGet` | partial | B | LOOP5 inner, LOOP1 outer. `Invert` missing |
 | `CalcLoopIndex` | `Acq` | todo | B | loop numbers for the sub-header |
 | loop part of `CompleteParmS` | `Set.Loop.Num`, `Step.InitPos` | partial | B | First > Last goes up instead of down; Delta = 0 not handled; a stepper with Loop NONE gives an error |
 | `DecideAction` | `Run.DecideAction` + `Run.Action` | partial | B | see the action table |
 | `Oscilloscope`, `RunOscilloscope` | `Run.Oscill`, `Run.Oscilloscope` | ported | | `SkipOscill` missing (B) |
-| `GetCommand` | `Run.Abort`, `Set.Display.Continue` | ported | A | buttons work; `Continue` to be moved to `Run` as `volatile` |
+| `GetCommand` | `Run.Abort`, `Set.Display.Continue` | ported | low | buttons work; `Continue` to be moved to `Run` as `volatile` with `P` |
 | `CloseMeasure` | `Run.Close` | partial | B | closes everything also after an error; steppers do not go back Home |
 | `UpdateTag` | | todo | B | file tag + 1 after each measurement |
 | `Autorun` | | todo | B | repeat until Abort. To confirm |
@@ -29,7 +29,7 @@ Status: `todo` · `partial` · `ported` (simulators) · `hw` (tested on hardware
 | `MoveStep`, `WaitStep` | `Action.MoveStep`, `Action.Step` | ported | |
 | `SpcTime`, `SpcReset`, `SpcStop`, `SpcOut`, `WaitEnd` | `Action.StartSpc`, `Action.StopSpc`, `Action.CopyArchive` | partial | B |
 | `Break` | | todo | B |
-| `Trim` | | todo | E |
+| `Trim` | | todo | B |
 | `DataSave` | `Action.Save` | partial | C |
 | `DisplayPlot`, `DisplayRoi` | `Action.DisplayPlot`, `Action.CalcRoi`, `Action.DisplayRoi` | ported | |
 | `StartCont`, `WaitCont` | | todo | H |
@@ -82,12 +82,12 @@ Status: `todo` · `partial` · `ported` (simulators) · `hw` (tested on hardware
 | SC1000 | `*SC1000` | | todo | G | 64-bit DLL needed. The most special cases in C: port only the plain histogram first |
 | all others | | | drop | | |
 
-## Trim (E)
+## Trim (B, change 11; hardware in E)
 | C | C# | Status | Notes |
 |---|---|---|---|
 | `InitTrim` | `Trim.Init` | todo | C bug: `numread` grows for every loop value; the "not enough points" check is inside the read loop |
 | `AutoTrim` | `Trim.Auto` | todo | several commented patches for the end of CONT: rewrite cleanly with `Go`, `Stop`, `WaitPos` |
-| `CheckTrimGoal` | `Trim.Check` | todo | `TARGET_AREAWIDTH`: the `else` belongs to the inner `if`, check the intended logic. Counts are divided by the effective time |
+| `CheckTrimGoal` | `Trim.Check` | todo | `TARGET_AREAWIDTH`: the `else` belongs to the inner `if`, check the intended logic. Counts are divided by the effective time (in TRS2: the set time until `Acq` is there) |
 | `SaveTrim` | `Trim.Save` | todo | |
 | branch `BinaryTrim` (2019) | | decide | binary search, "working on DOS", never merged in `SwabAP` |
 

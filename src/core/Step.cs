@@ -62,7 +62,7 @@ namespace TRS2 {
             long last = Tell();
             long t0 = Stopwatch.GetTimestamp();
             while (Dir > 0 ? Pos < pos : Pos > pos) {
-                Run.Check(); // leave on Abort or SPC error (Run.Rest stops the motor)
+                Run.CheckAbort(); // leave on Abort or SPC error (Run.Rest stops the motor)
                 Thread.Sleep(POLL_MS);
                 if (Tell() != last) { last = Pos; t0 = Stopwatch.GetTimestamp(); }
                 else if (Stopwatch.GetElapsedTime(t0).TotalSeconds > stall) { Display.Text($"STEP {iS + 1} stopped at {Pos}, waiting for {pos}"); break; }
@@ -180,84 +180,3 @@ namespace TRS2 {
         protected virtual void StopDev() { }
     }
 }
-
-///* INIT INCREMENT POS/NEG VERSION*/
-//void InitPos(char Step)
-//{
-//    int il,is,ns;
-//    int sethome = FALSE;
-//    int numread = 0;
-//    char set_stop = TRUE;
-//    long label;
-//    int loop = P.Step[Step].Loop;
-//    long num = P.Loop[loop].Num;
-//    double dpos[2];
-//    char message[STRLEN];
-//    char row0[STRLEN],string[3][STRLEN];
-//    char* row;
-//    FILE* fpos;
-
-//    P.Step[Step].DiffHome = FALSE;
-//    //**if(P.Loop[P.Step[Step].Loop].Cont != CONT_NONE) num+=1; 
-//    sprintf(message, "Initializing Array Position for Stepper # %d ... ", Step + 1);
-//    SetCtrlVal(hDisplay, DISPLAY_MESSAGE, message);
-//    if (strlen(P.Step[Step].FName) == 0)
-//    {
-//        P.Step[Step].Home = (long)(P.Loop[loop].Home * P.Step[Step].Factor);
-//        for (il = 0; il < num; il++)
-//        {
-//            P.Step[Step].Start[il] = (long)(P.Step[Step].Factor * (P.Loop[loop].First + il * P.Loop[loop].Delta));
-//            P.Step[Step].Stop[il] = (long)(P.Step[Step].Factor * (P.Loop[loop].First + (il + 1) * P.Loop[loop].Delta));
-//        }
-//    }
-//    else
-//    {
-//        fpos = fopen(P.Step[Step].FPath, "r");
-//        if (fpos == NULL)
-//        {
-//            Failure("Error Loading File Position");
-//            return;
-//        }
-//        while (fgets(row0, STRLEN, fpos) != NULL)
-//        {
-//            row = row0;
-//            ns = 0;
-//            while (sscanf(row, "%s", string[ns]) != EOF) row += strlen(string[ns++]) + 1;
-//            sscanf(string[0], "%d", &label);
-//            for (is= 1;is < ns;is ++) sscanf(string[is], "%lf", &dpos[is -1]);
-
-//            if (label == P.Loop[loop].Home)
-//                if (!sethome)
-//                {
-//                    P.Step[Step].Home = (long)(dpos[0] * P.Step[Step].Factor + 0.5);
-//                    sethome = TRUE;
-//                }
-//                else
-//                    P.Step[Step].DiffHome = TRUE;
-
-//            set_stop = TRUE;
-//            for (il = 0; il < num; il++)
-//            {
-//                if (label == (P.Loop[loop].First + il * P.Loop[loop].Delta))
-//                {
-//                    P.Step[Step].Start[il] = (long)(dpos[0] * P.Step[Step].Factor + 0.5);
-//                    numread++;
-//                    if (!set_stop) P.Step[Step].Stop[il - 1] = P.Step[Step].Start[il]; // for il=0,set_stop=TRUE;
-//                    if ((ns - 1) > 1) set_stop = TRUE; else set_stop = FALSE;
-//                    if (set_stop) P.Step[Step].Stop[il] = (long)(dpos[1] * P.Step[Step].Factor + 0.5);
-//                }
-//            }
-//        }
-//        fclose(fpos);
-//        if (numread < (num - 1)) { Failure("Error: Not Enough Points on File Pos"); return; }
-//    }
-//    P.Step[Step].Actual = P.Step[Step].Home;
-//    sprintf(message, "Home=%ld  ", P.Step[Step].Home);
-//    SetCtrlVal(hDisplay, DISPLAY_MESSAGE, message);
-//    Passed();
-//}
-
-
-
-
-

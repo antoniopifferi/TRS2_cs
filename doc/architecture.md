@@ -3,7 +3,7 @@
 C# (WPF, .NET 10) rewrite of the ANSI C / LabWindows TRS programme (repo `antoniopifferi/TRS`, sources in `SOURCES/`, mainly `Measure.c`).
 The C code (branch `SwabAP`) is a read-only reference: port behaviour, not code. Fix its known quirks instead of copying them (see `port-map.md`).
 This file says how things work. Plan and reasons: `strategy.md`. Coding rules: `rules.md`.
-Parts marked **[planned]** are decided but not in the code yet; the letter is the stage in `strategy.md`.
+Parts marked **[planned]** are decided but not in the code yet; the letter is the stage in `strategy.md`, "low priority" = no fixed stage.
 
 ## Threads
 - **GUI thread**: WPF pages only. Never talks to hardware. Only sets flags (`Continue`, `Abort`, ...) and shows cached values.
@@ -11,7 +11,7 @@ Parts marked **[planned]** are decided but not in the code yet; the letter is th
   Only this thread sends commands to hardware, so no locks are needed for commands.
 - **Acquisition task**: one background task inside `Spc` (`Acquire`), the only one. It fills the ring buffer of `Data`; the worker empties it (`CopyArchive`, `CopyTemp`).
 - `Run.Check()` is called in every wait loop: it leaves on `Run.Abort` or on an error of the acquisition task.
-- `Run.Abort` is `volatile` and cleared at Init. `Continue` is still a plain field in `Set.Display`: it moves to `Run` as `volatile` **[planned, A]**.
+- `Run.Abort` is `volatile` and cleared at Init. `Continue` is still a plain field in `Set.Display`: it moves to `Run` as `volatile` **[planned, low priority]**.
 - Display **[planned, E]**: it gets a copy of the data and refreshes a few times per second. Today `UpdatePlot` uses `Dispatcher.Invoke`, so the worker waits for each repaint.
 
 ## Errors
@@ -27,12 +27,12 @@ Any error is an exception. It leaves `Init` or `Loop`, is caught once in `Run.Me
 - `PASS`, `FAIL`, or `TODO x`: the scan checks a behaviour that comes with stage x. When it passes, delete its `todo` in `Main`.
 - To run it: right-click on `Test` → Debug → Start New Instance, or `dotnet run --project test`.
 
-## Settings: `Set` and `P` **[planned, A]**
+## Settings: `Set` and `P` **[planned, low priority]**
 - `Set`: what the GUI shows and edits, saved in `set/TRS2.json`.
 - `P`: copy of `Set` made at Init, never changed during the run. The core reads only `P`. The same copy is saved next to the `.DAT`.
 - What changes during a run (`Loop.Actual`, `Continue`) lives in `Run`, not in the settings.
 - Take care: some `Set` classes have GUI hooks that act on the global `Set` (`FillRoi`, `NumDet`). Making the copy must not trigger them.
-- Today the core reads `Set` directly. Only the ROI table is frozen.
+- Today the core reads `Set` directly. Only the ROI table is frozen. Do not edit the settings during a measurement.
 
 ## Main loop
 Same structure as C `KernelGen`: for each loop pass, `LoopGet` → `DecideAction` → execute the `Action` flags in a fixed order.

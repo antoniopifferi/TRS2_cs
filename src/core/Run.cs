@@ -61,7 +61,7 @@ namespace TRS2
             Oscill();
             Display.Text("Measurement started");
             for (int loop = 0; loop < NumLoops(); loop++) {
-                Check();
+                CheckAbort(); //ASK is this needed or pressing ABORT automatically stops the loop?
                 Display.Text("Loop " + loop + " started");
                 LoopGet(loop);
                 DecideAction();
@@ -84,7 +84,7 @@ namespace TRS2
         // Put the system at rest: mirror of Init in reverse order, each action independent so a failure does not stop the others
         private static void Close() {
             CloseStep();
-            Safe(CloseSpc);
+            Safe(CloseSpc); //ASK why here Safe() and not just spc?.Close()? 
             Safe(Store.Close);
         }
 
@@ -236,7 +236,7 @@ namespace TRS2
 
         // ===== INFRASTRUCTURE =====
         // Called in every wait loop: leave on user Abort or on an error of the SPC acquisition task
-        public static void Check() {
+        public static void CheckAbort() {
             if (Abort) throw new AbortError();
             spc?.CheckError();
         }
