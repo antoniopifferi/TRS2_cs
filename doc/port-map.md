@@ -6,7 +6,7 @@ Status: `todo` · `partial` · `ported` (simulators) · `hw` (tested on hardware
 ## Main flow
 | C | C# | Status | Stage | Notes |
 |---|---|---|---|---|
-| `Measure`, `KernelGen` | `Run.Measure` | partial | B | acquisition and movement to be tied together, see `architecture.md` |
+| `Measure`, `KernelGen` | `Run.Measure` | partial | B | acquisition stopped during moves, see `architecture.md`. Break, Trim, Invert missing |
 | `CompleteParmS` | `Set`, then `P` | partial | low | frozen copy `P` missing (change 2, low priority) |
 | `SetLoopActual` | `Run.LoopGet` | partial | B | LOOP5 inner, LOOP1 outer. `Invert` missing |
 | `CalcLoopIndex` | `Acq` | todo | B | loop numbers for the sub-header |
@@ -27,7 +27,7 @@ Status: `todo` · `partial` · `ported` (simulators) · `hw` (tested on hardware
 | C flag | C# | Status | Stage |
 |---|---|---|---|
 | `MoveStep`, `WaitStep` | `Action.MoveStep`, `Action.Step` | ported | |
-| `SpcTime`, `SpcReset`, `SpcStop`, `SpcOut`, `WaitEnd` | `Action.StartSpc`, `Action.StopSpc`, `Action.CopyArchive` | partial | B |
+| `SpcTime`, `SpcReset`, `SpcStop`, `SpcOut`, `WaitEnd` | `Action.StopSpc`, `Spc.Running`, `Action.CopyArchive` | ported | |
 | `Break` | | todo | B |
 | `Trim` | | todo | B |
 | `DataSave` | `Action.Save` | partial | C |
@@ -54,7 +54,7 @@ Status: `todo` · `partial` · `ported` (simulators) · `hw` (tested on hardware
 | Device | C | C# | Status | Stage | Notes |
 |---|---|---|---|---|---|
 | MICRO | `*Micro` | `StepMicro` | partial | D | C# sends text (`1G100`), C sends 4 binary bytes: which controller? Two axes on one COM not possible yet. Check `goal - 1` for negative goals |
-| Test | — | `StepTest` | ported | | also sets `Data.Att` |
+| Simulated attenuator | — | `StepSimAtt` | ported | | sets `Data.Att` |
 | Arduino | `*Ard` | | todo | F | text protocol, like MICRO in C#. C does not wait for the end of the move |
 | Leoni switch | `*SwitchLeoni` | | todo | F | `ch%d`, 57600 baud, no position readout |
 | Manny | `*Manny` | | todo | F | goal 1 = on, 2 = off; slow (waits of several seconds) |
@@ -67,7 +67,7 @@ Status: `todo` · `partial` · `ported` (simulators) · `hw` (tested on hardware
 ## Spc
 | C | C# | Status | Stage | Notes |
 |---|---|---|---|---|
-| `SpcInit`, `SpcClose`, `SpcReset`, `SpcTime`, `SpcStop`, `SpcWait`, `SpcOut`, `SpcGet` | `Spc` | partial | B | `Start(time, num)` |
+| `SpcInit`, `SpcClose`, `SpcReset`, `SpcTime`, `SpcStop`, `SpcWait`, `SpcOut`, `SpcGet` | `Spc` | ported | | C `P.Spc.Trash` (set by `MoveStep`, `Oscilloscope`, `AutoTrim`) becomes `Action.StopSpc`: `Spc` is stopped, and `Stop` discards the old histograms |
 | `CalcTime` | `Acq` | todo | B | effective time of each board |
 | `WaitEnd`, `WaitCount` | | todo | H | C: time, delay, spc, count, pos, marker. TRS2 today: spc only |
 | `CalcArea`, `CalcWidth`, `GetRange` | `Roi.Calc`, `Run.InitRoi` | ported | | Area in counts; Peak, Width in ps; `Fract = 0` → Width = (Last-First)·BinWidth |
@@ -75,7 +75,7 @@ Status: `todo` · `partial` · `ported` (simulators) · `hw` (tested on hardware
 | Board | C | C# | Status | Stage | Notes |
 |---|---|---|---|---|---|
 | Swabian | `*Swab` | `SpcSwab` | partial | D | missing: effective time, SplitFile |
-| Test, DOS | `*Test` | `SpcTest`, `SpcDos` | ported | | `SpcDos` is new |
+| Simulators | `*Test` | `SpcSimMulti`, `SpcSimDos` | ported | | `SpcSimMulti` is TEST of TRS, `SpcSimDos` is new |
 | MultiHarp | `*Mharp` | | todo | G, H | `mhlib64.dll` is in the TRS repository. Flow (T3) in H |
 | HydraHarp | `*Hydra` | | todo | G | library similar to MultiHarp. 64-bit DLL needed |
 | SPC130 | `*Spcm` | | todo | G, H | `SPC130` and `SPC630` share the code. 64-bit DLL needed. Flow in H |

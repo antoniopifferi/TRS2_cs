@@ -33,7 +33,7 @@ namespace TRS2 {
             // todo = stage of doc/strategy.md that will make the scan pass; delete it when the scan passes
             Scan("1 Nested loops and file", Nested);
             Scan("2 DOS spectrum", Spectrum);
-            Scan("3 Attenuator", Attenuator, todo: "B");
+            Scan("3 Attenuator", Attenuator);
             Scan("4 Downward loop and Home", Downward, todo: "B");
             Scan("5 Stepper with Loop NONE", LoopNone, todo: "B");
             Scan("6 Error, Abort, restart", Restart);
@@ -67,7 +67,7 @@ namespace TRS2 {
 
         // Each point of a spectrum is equal to the same wavelength measured alone
         static void Spectrum() {
-            Set.Spc.Type = "DOS";
+            Set.Spc.Type = "SIM_DOS";
             foreach (var d in Set.Dos)
                 if (d.Param is "Mua" or "Mus" or "Lambda") d.Loop = 4;
             foreach (var d in Set.Dos)
@@ -85,9 +85,9 @@ namespace TRS2 {
                 Check(Math.Abs(area[i] - alone[i]) < 5 * Math.Sqrt(area[i] + alone[i]), $"{650 + 100 * i} nm: {area[i]} counts, alone {alone[i]}");
         }
 
-        // The counts follow the position of the attenuator (StepTest: user units = dB)
+        // The counts follow the position of the attenuator (StepSimAtt: user units = dB)
         static void Attenuator() {
-            Set.Spc.Type = "DOS";
+            Set.Spc.Type = "SIM_DOS";
             Set.Spc.TimeMeas = 0.1;
             Set.Dos[3].Value = 100;   // Power: enough counts also at 50 dB
             Loop(5, 0, 50, 10);
@@ -143,10 +143,10 @@ namespace TRS2 {
             l.Home = first;
         }
 
-        // STEP1 = StepTest; loop 0 = NONE
+        // STEP1 = StepSimAtt; loop 0 = NONE
         static void Stepper(int loop, double factor, int freq) {
             var s = Set.Step[0];
-            s.Type = "TEST";
+            s.Type = "SIM_ATT";
             s.Loop = loop - 1;
             s.Factor = factor;
             s.Freq = freq;

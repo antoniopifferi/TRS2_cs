@@ -12,5 +12,5 @@ Working method:
 - One task per chat, named after its stage (e.g. "B: Invert loop").
 - The C sources are a read-only reference. Explain what the C code does and agree a plan before porting.
 - For structural changes, propose first and wait for the answer.
-- Test with `StepTest`, `SpcTest`, `SpcDos` before hardware. Only the user tests on hardware.
+- Test with the simulators (`StepSim...`, `SpcSim...`) before hardware. Only the user tests on hardware.
 - Do not build things listed as "not now" or "not to do" in `strategy.md`.

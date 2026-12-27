@@ -42,18 +42,20 @@ in `DecideAction` a loop is new (its steppers move) when every faster loop is at
 The data file follows this order: the archive of each loop pass is written in measurement order.
 With `Invert`, the file still follows the measurement order, and the sub-header has the pass number, not the inverted one (as in C).
 
-## Acquisition and movement **[planned, B]**
+## Acquisition and movement
 Rule: a histogram is acquired entirely after the last movement, except in a loop with `Cont`.
-- `spc.Start(time, num)` acquires exactly `num` histograms, then the task ends. `num` = loop passes before the next movement, from `DecideAction`. Step-and-measure: 1. Nothing moves: all passes, without dead time.
-- Fixed order in a pass: move → Trim before Break → Break (Oscilloscope) → Trim after Break → `Start` if something changed → take the histogram → ROI, display, save.
-- `Cont` loops: `Start` first, then the steppers start, and the real position goes in `Acq`.
-- Today `Start` is called only at the first pass and the task runs freely, so after a move the kernel can take a histogram measured before or during it.
+- Whatever disturbs the measurement (move, Break, Trim) finds `Spc` stopped and leaves it stopped. The kernel starts it again just before taking data, if `Spc.Running` is false.
+- `Action.StopSpc`, in `DecideAction`, lists everything that disturbs. A new source of trash adds one term there.
+- Fixed order in a pass: `Stop` if something disturbs → move, and wait for all the steppers → Trim before Break **[planned, B]** → Break (Oscilloscope) → Trim after Break **[planned, B]** → `Start` if stopped → take the histogram → ROI, display, save.
+- If nothing disturbs, `Spc` runs freely through the passes, without dead time.
+- `Spc.Stop` ends the task, then discards the histograms not yet taken. This is safe only when the task has ended: with the task running, the histogram in progress would arrive after the cleaning. `Spc.Start` stops a running acquisition first, so what comes after it is always clean.
+- `Cont` loops **[planned, H]**: they do not set `StopSpc`. `Start` first, then the steppers start, and the real position goes in `Acq`.
 
-`Acq`: one small record per histogram, in a ring parallel to the data. Loop indices, start time, effective time, overflow, position of each stepper.
+`Acq` **[planned, B]**: one small record per histogram, in a ring parallel to the data. Loop indices, start time, effective time, overflow, position of each stepper.
 Used by the sub-header, by Trim (counts per second) and by continuous scans.
 
 ## Step (stepper / actuator)
-Abstract `Step` + one subclass per device (`StepMicro`, `StepTest`). The base class has the logic, subclasses only the device I/O (`...Dev` methods).
+Abstract `Step` + one subclass per device (`StepMicro`, `StepSimAtt`). The base class has the logic, subclasses only the device I/O (`...Dev` methods).
 Everything that takes a number is a `Step`: motors, Leoni switch, Manny, wavemeter, DMD. There is no Switch class.
 **[planned, F]** Devices without position readout: `TellPosDev` returns the goal after a fixed settling time.
 **[planned, D]** Devices on the same COM port share it through one small `Com` class (opened by the first, closed by the last).
@@ -88,9 +90,10 @@ Long-term: stepper pulses into a spare Time Tagger input for exact positions in 
 Why no threads in `Step`: an earlier version ran each move in a `Task` with a `CancellationTokenSource`; it was replaced (Dec 2026) because only blocking moves were used, it had a dispose/cancel race, and polling for exact equality could hang forever.
 
 ## Spc (acquisition)
-Abstract `Spc` + devices (`SpcSwab`, `SpcTest`, `SpcDos`). The base class has the task and the ring, subclasses only the device I/O (`...Dev` methods).
+Abstract `Spc` + devices (`SpcSwab`, `SpcSimMulti`, `SpcSimDos`). The base class has the task and the ring, subclasses only the device I/O (`...Dev` methods).
 Order in the task: `WaitDev` → `GetDev` → `RestartDev` → `CopyDev`. The restart comes before the copy, to keep the dead time short.
-`SpcDos` simulates a realistic measurement from `DosPage`. `Data.Att` (dB) is the attenuation set by `StepTest` and applied by `SpcTest` and `SpcDos`.
+Simulators have `Sim` in the name (rules in `rules.md`). `SpcSimDos` simulates a realistic measurement from `DosPage`, with one detector. `SpcSimMulti` is simpler and has many detectors and boards.
+`Data.Att` (dB) is the attenuation, set by `StepSimAtt` from its position. `SpcSimDos` applies its mean over the acquisition, so the counts are right also if the attenuator moves meanwhile; `SpcSimMulti` applies the value at the end of the acquisition.
 No `static` variables in `Spc`, `Step` or `Data`: a second sensor must be possible later.
 
 ## Data file **[planned, C]**

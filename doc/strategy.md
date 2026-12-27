@@ -1,6 +1,6 @@
 # TRS2 strategy
 
-Plan for replacing TRS (ANSI C, LabWindows) with TRS2 (C#). Approved by Antonio on 25 Dec 2026, updated on 27 Dec 2026 (change 4 done, change 2 low priority, change 11 added). It replaces the old "Phases" and "Status" of `architecture.md`.
+Plan for replacing TRS (ANSI C, LabWindows) with TRS2 (C#). Approved by Antonio on 25 Dec 2026, updated on 27 Dec 2026 (changes 1 and 4 done, change 2 low priority, change 11 added). It replaces the old "Phases" and "Status" of `architecture.md`.
 This file says **why, what and in which order**. How things work is in `architecture.md`, what is ported in `port-map.md`, how to write code in `rules.md`.
 
 ## 1. Goal
@@ -29,12 +29,12 @@ About 2,000 lines of C# and 900 of XAML, versus about 15,000 lines of C.
 
 | Good | To fix |
 |---|---|
-| `Run`: Init → Loop → Close, as readable as `KernelGen` | **Data and position can go out of step** (section 3, change 1) |
+| `Run`: Init → Loop → Close, as readable as `KernelGen` | ~~Data and position can go out of step~~ (done, change 1) |
 | `Step`: `Go` and `Wait` separated, no threads, stall and Abort handled | **Data files are not TRS files**: 256-byte header, almost empty (TRS: 764, plus 204 per curve) |
 | A new device is one small class (`StepMicro` has 54 lines) | Settings are read live: editing a loop during a measurement can stop it with an error |
 | Acquisition in the background, with a ring buffer | Downward loops (First > Last) go up instead: 5→0 gives 5, 6, 7, 8, 9, 10 |
 | Errors stop the measurement, close everything, then show the message | A stepper with Loop = NONE stops the measurement with an error |
-| `SpcDos`: a realistic simulator, better than `TEST` in TRS | Steppers do not return Home at the end; the file tag is not increased |
+| `SpcSimDos`: a realistic simulator, better than `TEST` in TRS | Steppers do not return Home at the end; the file tag is not increased |
 | ROI table frozen at Init; results sent to the GUI by events | ~~`Err` and `Store` open Windows pop-ups from the core~~ (done, change 4) |
 | Settings in readable JSON | The worker waits for every plot refresh |
 
@@ -44,7 +44,7 @@ Seen by running the real core classes on the simulators: the data/position probl
 
 | # | Action | Stage | Status |
 |---|---|---|---|
-| 1 | Acquire only when nothing moves | B | **next** |
+| 1 | Acquire only when nothing moves | B | **done** (27 Dec 2026), to test on hardware |
 | 2 | One frozen copy of the settings, `P` | not fixed | **low priority** |
 | 3 | A small record for every acquisition, `Acq` | B | to do |
 | 4 | A core without Windows, and the `Test` programme | A | **done** (27 Dec 2026) |
@@ -54,20 +54,22 @@ Seen by running the real core classes on the simulators: the data/position probl
 | 8 | Data file: exact TRS `.DAT` + settings `.json` | C | to do |
 | 9 | Display never slows the measurement | E | to do |
 | 10 | Continuous motion decided in one place | B, H | to do |
-| 11 | Trim | B, hardware in E | to do, just after 1 |
+| 11 | Trim | B, hardware in E | **next** |
 
 The numbers are only names, not the order of work: the order is in section 5. First 1, then 11, then 3: they come before the devices, because everything else rests on them.
 
-**1. Acquire only when nothing moves.**
-Today the acquisition runs freely from the first loop pass and its histograms wait in a queue. After a stepper move, the kernel takes the next one in the queue, which was measured before or during the move.
+**1. Acquire only when nothing moves. Done.**
+Before, the acquisition ran freely from the first loop pass and its histograms waited in a queue. After a stepper move, the kernel took the next one in the queue, which was measured before or during the move.
 Test on the simulator, attenuator from 0 to 50 dB, 0.2 s per move, 0.1 s per acquisition:
 
 | Set (dB) | 0 | 10 | 20 | 30 | 40 | 50 |
 |---|---|---|---|---|---|---|
-| Today | 0.0 | 4.0 | 9.0 | 14.0 | 18.9 | 24.0 |
+| Before | 0.0 | 4.0 | 9.0 | 14.0 | 18.9 | 24.0 |
 | With the change | 0.0 | 10.0 | 20.2 | 29.9 | 39.5 | 49.5 |
 
-New rule: `spc.Start(time, num)` acquires exactly `num` histograms, where `num` is the number of loop passes before the next movement (1 in a step-and-measure scan). Moves, Trim and Break happen between two `Start`. Only a loop with `Cont` on acquires while moving. A prototype took about 15 lines.
+Rule: whatever disturbs the measurement (move, Break, Trim) finds `Spc` stopped and leaves it stopped, and the kernel starts it again just before taking data. `Action.StopSpc` is the only place that lists the sources of trash. Only a loop with `Cont` on acquires while moving.
+Two ideas were discarded. `spc.Start(time, num)`, with exactly `num` histograms: `num` has to predict the next move, Break or Trim. A flag that empties the queue: the histogram in progress arrives after the cleaning, and is partly measured during the move.
+Price: `Spc` runs a little after the last useful histogram, so the Swabian tag file may contain some extra photons.
 
 **2. One frozen copy of the settings, `P`. Low priority.**
 At Init, `P` = copy of `Set`. The whole core reads `P`, the GUI edits `Set`. It is the TRS idea (`P` completed at the start). The same copy is saved next to the data file. What changes during a run (`Loop.Actual`, `Continue`) moves from `Set` to `Run`.
@@ -77,7 +79,7 @@ Until it is done, the core reads `Set` directly: do not edit the settings during
 Loop indices, start time, effective time, overflow, real position of each stepper. It travels with its histogram. It fills the TRS sub-header, gives Trim true counts per second, and gives continuous scans their real positions. It is also the hook for time stamps from White Rabbit or other sensors.
 
 **4. A core without Windows, and the `Test` console programme. Done.**
-Pop-ups go through `Display`, like texts. The project `Test` (folder `test/`) runs six standard scans on the simulators and prints pass or fail in about 20 seconds. It is the safety net for every change, and for students. Scans 3-5 are marked `TODO B`: they will pass at the end of stage B.
+Pop-ups go through `Display`, like texts. The project `Test` (folder `test/`) runs six standard scans on the simulators and prints pass or fail in about 20 seconds. It is the safety net for every change, and for students. Scans 4 and 5 are marked `TODO B`: they will pass at the end of stage B.
 
 **5. Everything that takes a number is a `Step`.**
 Leoni switch, Manny, wavemeter and DMD included. The Switch class disappears. Devices that cannot tell their position use a fixed settling time. Devices on the same COM port share it through one small `Com` class: today two axes on one port cannot both open it.
@@ -101,7 +103,7 @@ It gets a copy of the data and refreshes a few times per second. Needed for Trim
 Before a measurement, a stepper is moved until the signal in a ROI is right: counts per second (`AREA`) or `WIDTH`. It is needed by the first setup.
 Same named steps as TRS, `Init` → `Auto` → `Check` → `Save`, but rewritten cleanly in its own file `src/core/Trim.cs`, with `Go`, `Stop` and `WaitPos` and without cases for single boards. In the kernel it is only one more `Action` flag, before or after Break.
 It comes just after change 1, which it needs (nothing acquired during a move by mistake). Counts per second use the set time at first, and the effective time when `Acq` is there (change 3). Settings, `TrimPage` and the check of the ROI at Init are already there.
-Order: step by step on the area, then continuous motion with stop at the target, then the width, then saving the positions in the `.pos` file. Each one gets its scan in `Test`, with `StepTest` as attenuator and `SpcDos`. The details are agreed in its own chat.
+Order: step by step on the area, then continuous motion with stop at the target, then the width, then saving the positions in the `.pos` file. Each one gets its scan in `Test`, with `StepSimAtt` as attenuator and `SpcSimDos`, which averages the attenuation over the acquisition, as needed by the continuous motion. The details are agreed in its own chat.
 
 ### Not to do
 Dependency injection, interfaces, async/await in the core, threads inside devices, a database, a graphic redesign, general "just in case" options.
@@ -110,8 +112,8 @@ Dependency injection, interfaces, async/await in the core, threads inside device
 
 | | Port | Drop |
 |---|---|---|
-| Acquisition | Swabian, MultiHarp, HydraHarp, SPC130, SC1000, TEST, DOS | SPC300, SPC630, Varro, Silena, TimeHarp, SPADlab, NIRSBox, LUCA, BCD, DEMO |
-| Step | MICRO, Arduino, Standa, PI, Leoni, Manny, wavemeter, DMD (if doable), TEST | LPT, Newport, TIO, MIO, FPM, PWM, delayers, AOTF, NKT, ESP300, LT900, Chameleon, monochromator, ATT_LUCA, other switches |
+| Acquisition | Swabian, MultiHarp, HydraHarp, SPC130, SC1000, simulators | SPC300, SPC630, Varro, Silena, TimeHarp, SPADlab, NIRSBox, LUCA, BCD, DEMO |
+| Step | MICRO, Arduino, Standa, PI, Leoni, Manny, wavemeter, DMD (if doable), simulator | LPT, Newport, TIO, MIO, FPM, PWM, delayers, AOTF, NKT, ESP300, LT900, Chameleon, monochromator, ATT_LUCA, other switches |
 | Kernel | Loops, Trim, ROI, Oscilloscope, Break, Invert, continuous motion, flow, Jump, Sync, page of each detector | `KernelMamm`, `KernelMoxy`, geometry, layout and protocol, presentation, ReInit of SC1000 inside the loop, OMA, Ophir, ADC, Chrono |
 
 A dropped device can come back later as one new file. Page filter without geometry: a simple table, detector → page (-1 = discard).
@@ -122,7 +124,7 @@ Stages in order. F can run in parallel from the end of B. Size: S = one chat, M 
 | Stage | What | Done when | Size |
 |---|---|---|---|
 | **A. Safety net** | Change 4 (done). Still to do: keep a few real `.DAT` files from TRS, with their settings, as reference. On GitHub, make the current TRS version the default branch | `Test` runs the standard scans (done), the reference files are saved, the default branch is set | S |
-| **B. Kernel and Trim** | In this order: change 1, change 11 (Trim, on the simulators), change 3, change 10. Then downward loops, Loop NONE, Invert, Break, Home at the end, skip Oscilloscope, file tag | All the scans of `Test` pass, without any `TODO B`, Trim scans included | L |
+| **B. Kernel and Trim** | In this order: change 1 (done), change 11 (Trim, on the simulators), change 3, change 10. Then downward loops, Loop NONE, Invert, Break, Home at the end, skip Oscilloscope, file tag | All the scans of `Test` pass, without any `TODO B`, Trim scans included | L |
 | **C. Data file** | Change 8 | Same settings → header equal to TRS, field by field; an analysis tool opens the file | S |
 | **D. Swabian + MICRO** | Shared COM port, effective time from the Time Tagger, SplitFile, tests on hardware | Same sample measured with TRS and TRS2 gives the same curves within noise | M |
 | **E. Step, and Trim on hardware** | `Run.Step`, change 9, then tests of Trim on the real setup | Trim reaches the same position as TRS on the real setup. Decide whether to include the binary search of branch `BinaryTrim` | M |

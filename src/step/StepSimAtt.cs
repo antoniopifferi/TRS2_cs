@@ -2,13 +2,14 @@ using System;
 using System.Diagnostics;
 
 namespace TRS2 {
-    public class StepTest : Step {
+    // Simulated attenuator: a motor whose position, in user units, is the attenuation in dB
+    public class StepSimAtt : Step {
         private long start;
         private long goal;
         private long started;
         private double speed = 100;
 
-        public StepTest(int index) : base(index) { }
+        public StepSimAtt(int index) : base(index) { }
 
         protected override void InitDev() { start = goal = _home; }   // simulated motor starts at Home
 
@@ -20,7 +21,7 @@ namespace TRS2 {
             start = TellPosDev();
             this.goal = goal;
             started = Stopwatch.GetTimestamp();
-            Display.Text($"Step {this.iS} test move from {start} to {goal} at time {started}");
+            Display.Text($"Step {this.iS} simulated move from {start} to {goal} at time {started}");
         }
 
         // Simulated position; it also sets Data.Att = position in user units (dB), so the attenuation follows the motion

@@ -41,7 +41,13 @@ Everything that takes a number is a `Step`: motor, switch, laser on/off, wavelen
 3. Add one line in `Run.InitStep` and the name in the list of `StepPage.xaml`.
 4. Vendor DLL: 64-bit, in `lib/`, with its `[DllImport]` lines in one file, `XxxDll.cs`.
 
-A new board works the same way: copy `SpcTest.cs`, then use `src/spc`, `Run.InitSpc` and `ParmPage.xaml`.
+A new board works the same way: copy `SpcSimMulti.cs`, then use `src/spc`, `Run.InitSpc` and `ParmPage.xaml`.
+
+## Simulators and virtual devices
+- **Simulator**: an instrument made only of software, to test the kernel, Trim, display and data file. One class in its own file, `SpcSimXxx` or `StepSimXxx`, `SIM_XXX` in the `Type` list.
+- **Virtual mode**: the real driver, fed by the virtual device of the vendor or by a recorded file (Swabian `VIRTUAL`). It is an option in the page of that device, only if the vendor provides it.
+- No general Real/Virtual flag, and no simulated part inside a real device.
+- Simulators act on each other only through shared quantities in `Data`, like `Data.Att`, never directly. Real devices never use these quantities.
 
 ## Before every commit
 - [ ] It compiles without new warnings.

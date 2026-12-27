@@ -17,8 +17,8 @@ namespace TRS2 {
         public readonly int NumAcq;   // number of acquisitions in the ring buffer
         public readonly int NumSlices;   // number of slices in the archive
 
-        public long Produced; //ASK if I declare it volatile int is it necessary to use Volatile.Read/Write?
-        public long Consumed; //ASK if I declare it volatile int is it necessary to use Volatile.Read/Write?
+        public volatile int Produced; // histograms written by the acquisition task
+        public volatile int Consumed; // histograms taken by the measurement
 
         public volatile float Att; // attenuation (dB, positive = fewer counts): set by a Step (worker thread), read by a Spc (acquisition task); 0 at every new Data
 
@@ -47,12 +47,12 @@ namespace TRS2 {
         }
 
         void CopyNext(Memory<TypeData> destination) {
-            long n = Volatile.Read(ref Consumed);
+            int n = Consumed;
 
-            while (n >= Volatile.Read(ref Produced)) { Run.CheckAbort(); Thread.Yield(); } // leave on Abort or SPC error
+            while (n >= Produced) { Run.CheckAbort(); Thread.Yield(); } // leave on Abort or SPC error
 
-            Ring((int)(n % NumAcq)).CopyTo(destination.Span);
-            Volatile.Write(ref Consumed, n + 1);
+            Ring(n % NumAcq).CopyTo(destination.Span);
+            Consumed = n + 1;
             }
         }
 }

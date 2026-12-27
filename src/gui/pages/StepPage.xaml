@@ -34,7 +34,7 @@
                                 <ComboBox SelectedValue="{Binding Type, UpdateSourceTrigger=PropertyChanged}"
                                           SelectedValuePath="Content">
                                     <ComboBoxItem Content="NONE" />
-                                    <ComboBoxItem Content="TEST" />
+                                    <ComboBoxItem Content="SIM_ATT" />
                                     <ComboBoxItem Content="MICRO" />
                                     <ComboBoxItem Content="ARD_STE" />
                                     <ComboBoxItem Content="ARD_FLO" />

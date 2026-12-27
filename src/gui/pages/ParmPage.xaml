@@ -52,9 +52,9 @@
                     <local:ParmRow Header="Type">
                         <ComboBox SelectedValue="{Binding Type, UpdateSourceTrigger=PropertyChanged}" SelectedValuePath="Content">
                             <ComboBoxItem Content="NONE" />
-                            <ComboBoxItem Content="TEST" />
+                            <ComboBoxItem Content="SIM_MULTI" />
                             <ComboBoxItem Content="SWAB" />
-                            <ComboBoxItem Content="DOS" />
+                            <ComboBoxItem Content="SIM_DOS" />
                         </ComboBox>
                     </local:ParmRow>
                     <local:ParmRow Header="Wait">

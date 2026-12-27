@@ -2,13 +2,14 @@ using System;
 using TypeData = System.UInt32; // 4 bytes
 
 namespace TRS2 {
-    public class SpcTest : Spc {
+    // Simulator with many detectors and boards: each page has different optical properties
+    public class SpcSimMulti : Spc {
         private double _seconds;
         private TypeData[] _staging = [];
         private double[] _dataD = [];
 
         protected override void InitDev() {
-            System.Diagnostics.Debug.WriteLine($"TEST NumDet={Set.Spc.NumDet}, NumBoard={Set.Spc.NumBoard}, NumPages={Run.data!.NumPages}");
+            System.Diagnostics.Debug.WriteLine($"SIM_MULTI NumDet={Set.Spc.NumDet}, NumBoard={Set.Spc.NumBoard}, NumPages={Run.data!.NumPages}");
             _staging = new TypeData[Set.Spc.NumBins * Set.Spc.NumDet * Set.Spc.NumBoard];
             _dataD = new double[Set.Spc.NumBins];
         }

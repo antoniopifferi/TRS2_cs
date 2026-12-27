@@ -6,7 +6,7 @@
     "NumBins": 1000,
     "BinWidth": 10,
     "NumBoard": 1,
-    "Type": "DOS",
+    "Type": "SIM_DOS",
     "NumDet": 1
   },
   "Swab": {
@@ -393,7 +393,7 @@
     },
     {
       "Number": 5,
-      "Type": "TEST",
+      "Type": "SIM_ATT",
       "Com": 0,
       "Axis": 1,
       "Mode": "SINGLE",

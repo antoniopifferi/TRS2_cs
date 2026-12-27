@@ -5,10 +5,9 @@ using TypeData = System.UInt32; // 4 bytes
 
 namespace TRS2 {
     public abstract class Spc {
-        private readonly Data data = Run.data; //ASK is this needed? why not just use Run.data directly?
-        public bool isTrash = false;
+        private readonly Data data = Run.data!;
         private Task? acquisition;  // producer: its exception is kept and rethrown by CheckError/Stop
-        private volatile bool running;
+        public volatile bool Running;
 
         protected Spc() { }
 
@@ -18,19 +17,21 @@ namespace TRS2 {
             Display.Text("SUCCESS");
         }
 
+        // Everything acquired after Start is clean: a running acquisition is stopped first, and Stop discards its histograms
         public void Start(double seconds) {
+            if (Running) Stop();
             SetTimeDev(seconds);
             StartDev();
-            running = true;
+            Running = true;
             acquisition = Task.Factory.StartNew(Acquire, TaskCreationOptions.LongRunning);
         }
 
         public void Stop() {
-            running = false;
+            Running = false;
             try { StopDev(); }
             finally {
                 try { acquisition?.Wait(); } catch { } // wait for the end, its error is rethrown below
-                Volatile.Write(ref data.Consumed, Volatile.Read(ref data.Produced));
+                data.Consumed = data.Produced;
             }
             Task? t = acquisition;
             acquisition = null;
@@ -48,17 +49,17 @@ namespace TRS2 {
         }
 
         public void Acquire() {
-            while (running) {
+            while (Running) {
                 WaitDev();
-                if (!running) break;
+                if (!Running) break;
                 GetDev();
-                long n = Volatile.Read(ref data.Produced);
-                while (running && n - Volatile.Read(ref data.Consumed) >= data.NumAcq)
+                int n = data.Produced;
+                while (Running && n - data.Consumed >= data.NumAcq)
                     Thread.Yield();
-                if (!running) break;
+                if (!Running) break;
                 RestartDev();
-                CopyDev(data.Ring((int)(n % data.NumAcq)));
-                Volatile.Write(ref data.Produced, n + 1);
+                CopyDev(data.Ring(n % data.NumAcq));
+                data.Produced = n + 1;
             }
         }
 

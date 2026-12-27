@@ -24,7 +24,7 @@ namespace TRS2 {
         public RoiData[] Roi { get; set; } = CreateArray(Konst.MAX_ROI, i => new RoiData(i + 1));
 
         public partial class SpcData : ObservableObject {
-            [ObservableProperty] private string type = "TEST";
+            [ObservableProperty] private string type = "SIM_MULTI";
             public string Wait { get; set; } = "SPC";
             public double TimeMeas { get; set; } = 1.0;
             public double TimeOscill { get; set; } = 1.0;

@@ -15,8 +15,7 @@ namespace TRS2
             public static bool Oscill;
             public static bool MoveStep;                               // at least one stepper moves
             public static bool[] Step = new bool[Konst.MAX_STEP];      // which stepper moves
-            public static bool StartSpc;
-            public static bool StopSpc;
+            public static bool StopSpc;                                // something in this pass disturbs the acquisition
             public static bool CopyArchive;
             public static bool CopyTemp;
             public static bool CalcRoi;
@@ -61,13 +60,14 @@ namespace TRS2
             Oscill();
             Display.Text("Measurement started");
             for (int loop = 0; loop < NumLoops(); loop++) {
-                CheckAbort(); //ASK is this needed or pressing ABORT automatically stops the loop?
+                CheckAbort();
                 Display.Text("Loop " + loop + " started");
                 LoopGet(loop);
                 DecideAction();
+                if (Action.StopSpc) spc?.Stop();
                 if (Action.MoveStep) MoveStep();
                 if (Action.Oscill) Oscill();
-                if (Action.StartSpc) spc?.Start(Set.Spc.TimeMeas);
+                if (spc?.Running == false) spc.Start(Set.Spc.TimeMeas);   // after a stop: only clean data from here
                 if (Action.CopyArchive) data!.CopyArchive(0);
                 if (Action.CalcRoi) CalcRoi();
                 if (Action.DisplayRoi) Display.Roi();
@@ -76,15 +76,15 @@ namespace TRS2
                 // Analysis.Process(data.Slice);
                 // Feedback.Process(data.Slice);
                 if (Action.Save) Store.Save();
-                if (Action.StopSpc) spc?.Stop();
             }
+            spc?.Stop();
             Display.Text("Measurement finished");
         }
 
         // Put the system at rest: mirror of Init in reverse order, each action independent so a failure does not stop the others
         private static void Close() {
             CloseStep();
-            Safe(CloseSpc); //ASK why here Safe() and not just spc?.Close()? 
+            Safe(CloseSpc);
             Safe(Store.Close);
         }
 
@@ -125,9 +125,9 @@ namespace TRS2
 
         private static void InitSpc() {
             spc = Set.Spc.Type switch {
-                "TEST" => new SpcTest(),
+                "SIM_MULTI" => new SpcSimMulti(),
                 "SWAB" => new SpcSwab(),
-                "DOS" => new SpcDos(),
+                "SIM_DOS" => new SpcSimDos(),
                 "NONE" => null
             };
             spc?.Init();
@@ -136,7 +136,7 @@ namespace TRS2
         private static void InitStep() {
             for (int iS = 0; iS < Konst.MAX_STEP; iS++) {
                 step[iS] = Set.Step[iS].Type switch {
-                    "TEST" => new StepTest(iS),
+                    "SIM_ATT" => new StepSimAtt(iS),
                     "MICRO" => new StepMicro(iS),
                     "NONE" => null
                 };
@@ -148,6 +148,7 @@ namespace TRS2
             Display.Text("Oscilloscope, press CONTINUE to go on");
             spc?.Start(Set.Spc.TimeOscill);
             while (!Set.Display.Continue) {
+                CheckAbort();
                 data!.CopyTemp();
                 CalcRoi();
                 Display.Roi();
@@ -155,7 +156,6 @@ namespace TRS2
             }
             spc?.Stop();
             Set.Display.Continue = false;
-            spc?.isTrash = true;
         }
 
         private static int NumLoops() {
@@ -180,20 +180,14 @@ namespace TRS2
         private static void DecideAction() {
             bool[] firstloop = new bool[Konst.MAX_LOOP];
             bool[] newloop = new bool[Konst.MAX_LOOP];
-            bool[] lastloop = new bool[Konst.MAX_LOOP];
             for (int iL = 0; iL < Konst.MAX_LOOP; iL++)
-            {
                 firstloop[iL] = (Set.Loop[iL].Actual == 0);
-                lastloop[iL] = (Set.Loop[iL].Actual == Set.Loop[iL].Num - 1);
-            }
             // a loop advances when every faster (inner) loop restarts: LOOP5 always, LOOP4 when LOOP5 is at 0, ...
             newloop[Konst.MAX_LOOP - 1] = true;
             for (int iL = Konst.MAX_LOOP - 2; iL >= 0; iL--)
                 newloop[iL] = newloop[iL + 1] && firstloop[iL + 1];
             Action.Oscill = false;
             Action.Save = Set.Store.Save;
-            Action.StartSpc = firstloop[0]&&firstloop[1]&&firstloop[2]&&firstloop[3]&&firstloop[4];
-            Action.StopSpc = lastloop[0]&&lastloop[1]&&lastloop[2]&&lastloop[3]&&lastloop[4];
             Action.CopyArchive = true;
             //Action.CopyTemp = true;
             Action.CalcRoi = true;
@@ -206,6 +200,7 @@ namespace TRS2
                 Action.Step[iS] = step[iS] != null && loop >= 0 && loop < Konst.MAX_LOOP && newloop[loop];
                 Action.MoveStep |= Action.Step[iS];
             }
+            Action.StopSpc = Action.MoveStep || Action.Oscill; // add here whatever else makes trash (Trim)
         }
 
         // Start the moving steppers; each is waited at once, except MULTI steppers that are waited together at the end
