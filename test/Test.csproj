@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Console programme that runs the standard scans on the simulators.
+       It compiles the core and the devices without WPF: Windows code in the core gives a compile error here. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>TRS2</RootNamespace>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Platforms>AnyCPU;x86;x64</Platforms>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\src\core\**\*.cs" LinkBase="core" />
+    <Compile Include="..\src\step\**\*.cs" LinkBase="step" />
+    <Compile Include="..\src\spc\**\*.cs" LinkBase="spc" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+    <PackageReference Include="System.IO.Ports" Version="11.0.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="SwabianInstruments.TimeTagger">
+      <HintPath>..\lib\SwabianInstruments.TimeTagger.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+  </ItemGroup>
+
+</Project>

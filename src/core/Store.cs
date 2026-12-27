@@ -1,6 +1,4 @@
-using Microsoft.VisualBasic;
 using System.IO;
-using System.Windows;
 using System.Runtime.InteropServices;
 
 namespace TRS2 {
@@ -16,13 +14,9 @@ namespace TRS2 {
             DataPath = Path.Combine(store.Fdir,$"{store.Prefix}{store.Tag:D4}.{store.Fext.TrimStart('.')}");
             if (!store.Save) return;
             if (File.Exists(DataPath)) {
-                var answer = MessageBox.Show($"File already exists:\n{DataPath}\n\nOverwrite?","TRS2",MessageBoxButton.YesNoCancel,MessageBoxImage.Question);
-                if (answer == MessageBoxResult.Cancel) { Display.Text("File NOT saved"); return; }
-                if (answer == MessageBoxResult.No) {
-                    var name = Interaction.InputBox("Enter the new filename without directory or extension:","TRS2", $"{store.Prefix}{store.Tag:D4}");
-                    if (string.IsNullOrWhiteSpace(name) || name != Path.GetFileName(name) || Path.HasExtension(name)) { Display.Text("File NOT saved"); return; }
-                    DataPath = Path.Combine(store.Fdir,$"{name}.{store.Fext.TrimStart('.')}");
-                    }
+                string? path = Display.AskFile(DataPath);
+                if (path == null) { Display.Text("File NOT saved"); return; }
+                DataPath = path;
                 }
             CompileHead();
             datafileobj = new FileStream(DataPath,FileMode.Create,FileAccess.Write,FileShare.Read);

@@ -9,6 +9,8 @@ namespace TRS2 {
         internal static event Action<int, int>? TrimUpdated;
         internal static event Action<int, int>? LoopUpdated;
         internal static event Action<RoiResult[], int>? RoiUpdated;
+        internal static event Action<string>? ErrorRequested;
+        internal static event Func<string, string?>? FileRequested;
 
         public readonly record struct RoiResult(long Area, uint Max, double Peak, double Width);
 
@@ -23,6 +25,13 @@ namespace TRS2 {
         public static void Text(string textString, bool appendNewLine = true) {
             TextRequested?.Invoke(textString, appendNewLine);
         }
+
+        // Pop-up with the text of an error: returns when the user closes it
+        public static void Error(string text) => ErrorRequested?.Invoke(text);
+
+        // The data file already exists: returns the same path (overwrite), a new path, or null (do not save).
+        // Without a GUI the answer is null, so a file is never overwritten by accident
+        public static string? AskFile(string path) => FileRequested?.Invoke(path);
 
         public static void Step(int i, double value) => StepUpdated?.Invoke(i, value);
         public static void Trim(int i, int value) => TrimUpdated?.Invoke(i, value);

@@ -2,7 +2,6 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.Runtime.CompilerServices;
-using System.Windows;
 
 namespace TRS2 {
     // Error returned by a vendor function, with the vendor code and message (C: ErrHandler)
@@ -14,7 +13,7 @@ namespace TRS2 {
     // User abort: leaves the measurement like an error, but without pop-up
     public class AbortError() : Exception("Aborted by user") { }
 
-    // Error handling: any error is thrown, caught once in Run.Safely, the system is put at rest, then Err.Show
+    // Error handling: any error is thrown, caught once in Run, the system is put at rest, then Err.Show
     public static class Err {
         private static readonly object sync = new();
 
@@ -26,8 +25,7 @@ namespace TRS2 {
         // Log the error and show the pop-up (can be called from any thread)
         public static void Show(Exception ex) {
             Log(ex);
-            Application.Current?.Dispatcher.Invoke(() =>
-                MessageBox.Show(Text(ex), "TRS2 ERROR", MessageBoxButton.OK, MessageBoxImage.Error));
+            Display.Error(Text(ex));
         }
 
         // Append time, short text and full stack trace to set\Error.log (never raises a new error)

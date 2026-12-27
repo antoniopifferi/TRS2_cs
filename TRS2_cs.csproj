@@ -17,15 +17,19 @@
     <Compile Remove="src\gui\controls\**" />
     <Compile Remove="src\temp\**" />
     <Compile Remove="temp\**" />
+    <Compile Remove="test\**" />
     <EmbeddedResource Remove="src\gui\controls\**" />
     <EmbeddedResource Remove="src\temp\**" />
     <EmbeddedResource Remove="temp\**" />
+    <EmbeddedResource Remove="test\**" />
     <None Remove="src\gui\controls\**" />
     <None Remove="src\temp\**" />
     <None Remove="temp\**" />
+    <None Remove="test\**" />
     <Page Remove="src\gui\controls\**" />
     <Page Remove="src\temp\**" />
     <Page Remove="temp\**" />
+    <Page Remove="test\**" />
   </ItemGroup>
 
   <ItemGroup>

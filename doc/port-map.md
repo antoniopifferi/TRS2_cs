@@ -17,7 +17,7 @@ Status: `todo` · `partial` · `ported` (simulators) · `hw` (tested on hardware
 | `CloseMeasure` | `Run.Close` | partial | B | closes everything also after an error; steppers do not go back Home |
 | `UpdateTag` | | todo | B | file tag + 1 after each measurement |
 | `Autorun` | | todo | B | repeat until Abort. To confirm |
-| `ErrHandler`, `Failure` | `Err` | ported | A | C goes on after `ErrHandler`; C# stops. Pop-up to be moved out of the core |
+| `ErrHandler`, `Failure` | `Err` | ported | A | C goes on after `ErrHandler`; C# stops. Pop-up through `Display.Error`, opened in `App.xaml.cs` |
 | `RunDoStep`, `DoStep` | `Run.Step` | todo | E | |
 | `InitBreak` | | todo | B | Break at every step, or from a file |
 | `CheckJump` | | todo | H | C fills the skipped part of the file with zeros |
@@ -95,7 +95,7 @@ Status: `todo` · `partial` · `ported` (simulators) · `hw` (tested on hardware
 | C | C# | Status | Stage | Notes |
 |---|---|---|---|---|
 | `InitMem`, `CloseMem` | `Data` | ported | | |
-| `InitDataFile`, `DataSave`, `CloseDataFile` | `Store` | partial | C | histograms saved |
+| `InitDataFile`, `DataSave`, `CloseDataFile` | `Store` | partial | C | histograms saved. If the file exists: `Display.AskFile` |
 | `CompileHeader` | `Store.CompileHead` | todo | C | today 256 bytes almost empty; TRS: 764 |
 | `CompileSub` | | todo | C | 204 bytes. `TimeEff` is 0 in C unless the ADC is on; `RoiLambda` carries the position of the first MICRO |
 | `SaveSet`, `LoadSet` | JSON | ported | C | copy next to the `.DAT` missing |

@@ -1,6 +1,5 @@
 ﻿using SwabianInstruments.TimeTagger;
 using System;
-using System.DirectoryServices;
 using System.IO;
 using System.Runtime.CompilerServices;
 using System.Timers;

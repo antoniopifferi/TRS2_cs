@@ -19,7 +19,13 @@ Any error is an exception. It leaves `Init` or `Loop`, is caught once in `Run.Me
 - `Err.Check(ret, device, message)` for vendor DLLs that return a code. `DevError` carries device, function and code.
 - `AbortError` is the same path without pop-up.
 - In `Close` each action is independent (`Safe`): a failure does not stop the others.
-- **[planned, A]** Pop-ups and questions go through `Display`: today `Err` and `Store` use `MessageBox` directly, against the rule that the core has no WPF.
+- Pop-ups and questions go through `Display`: `Error(text)` and `AskFile(path)`. The windows are opened in `App.xaml.cs`, on the GUI thread, and the worker waits for the answer. Without a GUI `AskFile` returns null (do not save).
+
+## Test programme
+`test/Test.csproj` is a console programme in the same solution. It compiles the files of `src/core`, `src/step` and `src/spc` without WPF, so Windows code in the core gives a compile error there.
+- Each scan fills `Set`, calls `Run.Measure`, collects the results from the `Display` events and compares them with the expected ones. It uses simulators, its own settings and a temporary folder. Its error scans add lines to `set/Error.log`.
+- `PASS`, `FAIL`, or `TODO x`: the scan checks a behaviour that comes with stage x. When it passes, delete its `todo` in `Main`.
+- To run it: right-click on `Test` → Debug → Start New Instance, or `dotnet run --project test`.
 
 ## Settings: `Set` and `P` **[planned, A]**
 - `Set`: what the GUI shows and edits, saved in `set/TRS2.json`.
