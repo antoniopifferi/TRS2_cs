@@ -36,7 +36,7 @@ namespace TRS2 {
         }
 
         protected override void OnClosing(System.ComponentModel.CancelEventArgs e) {
-            SaveSetFile(Konst.FILE_SET);
+            Store.SaveSet(Konst.FILE_SET);
             base.OnClosing(e);
         }
 
@@ -71,11 +71,7 @@ namespace TRS2 {
                 return;
             }
 
-            SaveSetFile(Dialog.FileName);
-        }
-
-        private void SaveSetFile(string FileName) {
-            File.WriteAllText(FileName, JsonSerializer.Serialize(Set, new JsonSerializerOptions { WriteIndented = true }));
+            Store.SaveSet(Dialog.FileName);
         }
 
         private void LoadSet(object sender, RoutedEventArgs e) {

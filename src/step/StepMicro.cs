@@ -5,6 +5,7 @@ using System.Text.RegularExpressions;
 
 namespace TRS2 {
     public class StepMicro : Step {
+        protected override int TELL_POS_ms => 50;   // ms, pause between two readings during a continuous movement
         private SerialPort? port;
         private int axis;
 

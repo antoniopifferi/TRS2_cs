@@ -34,6 +34,7 @@ Everything that takes a number is a `Step`: motor, switch, laser on/off, wavelen
 | `InitDev` | open, set up, check that the device answers |
 | `MoveDev(goal)` | send the command and return at once |
 | `TellPosDev` | return the real position, in device units |
+| `TELL_POS_ms` | constant: pause (ms) between two readings of the position during a continuous movement. Longer if the readings disturb the motor |
 | `SetVelDev(freq)` | set the speed, if there is one |
 | `StopDev` | stop now |
 | `CloseDev` | leave the device safe and release it, even after an error |

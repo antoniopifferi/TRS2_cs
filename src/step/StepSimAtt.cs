@@ -1,10 +1,14 @@
 using System;
 using System.Diagnostics;
+using System.Threading;
 
 namespace TRS2 {
     // Simulated attenuator: a motor whose position, in user units, is the attenuation in dB.
     // The simulated Spc reads the attenuation at any time from its own task, so it follows the movement: here the lock is needed
     public class StepSimAtt : Step {
+        protected override int TELL_POS_ms => 50;   // ms, pause between two readings during a continuous movement
+        public static int Latency = 0;              // ms, time to answer TellPos (changed by Test)
+        public static double SpeedError = 0;        // 0.01 = 1% faster than asked, -1 = the motor does not move (changed by Test)
         private readonly object sync = new();
         private long start;
         private long goal;
@@ -25,7 +29,12 @@ namespace TRS2 {
             lock (sync) Restart(goal);
         }
 
-        protected override long TellPosDev() => (long)Math.Round(SimPos());
+        protected override long TellPosDev() {
+            if (Latency > 0) Thread.Sleep(Latency / 2);
+            long pos = (long)Math.Round(SimPos());
+            if (Latency > 0) Thread.Sleep(Latency / 2);
+            return pos;
+        }
 
         protected override void StopDev() { lock (sync) Restart((long)SimPos()); }
 
@@ -38,7 +47,7 @@ namespace TRS2 {
 
         private double SimPos() {
             lock (sync) {
-                double moved = Stopwatch.GetElapsedTime(started).TotalSeconds * speed;
+                double moved = Stopwatch.GetElapsedTime(started).TotalSeconds * speed * (1 + SpeedError);
                 return moved >= Math.Abs(goal - start) ? goal : start + Math.Sign(goal - start) * moved;
             }
         }

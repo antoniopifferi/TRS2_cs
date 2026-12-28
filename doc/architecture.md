@@ -8,9 +8,10 @@ Parts marked **[planned]** are decided but not in the code yet; the letter is th
 ## Threads
 - **GUI thread**: WPF pages only. Never talks to hardware. Only sets flags (`Continue`, `Abort`, ...) and shows cached values.
 - **Worker thread**: runs one user action at a time (`Run.Measure`, `Run.Oscilloscope`, later `Run.Step`). Actions never overlap.
-  Only this thread sends commands to hardware, so no locks are needed for commands.
-- **Acquisition task**: one background task inside `Spc` (`Acquire`), the only one. It fills the ring buffer of `Data`; the worker empties it (`CopyArchive`, `CopyTemp`).
-- `Run.Check()` is called in every wait loop: it leaves on `Run.Abort` or on an error of the acquisition task.
+  Only this thread sends commands to hardware, so no locks are needed for commands. Exception: the position task below.
+- **Acquisition task**: one background task inside `Spc` (`Acquire`). It fills the ring buffer of `Data`; the worker empties it (`CopyArchive`, `CopyTemp`).
+- **Position task**: one for each stepper in a continuous movement (`Step.Follow`), only from `GoCont` to `Wait` or `Stop`. It only reads the position. Meanwhile the worker does not talk to that stepper, so no locks are needed: this holds as long as each stepper has its own COM port. In all other moves there is no task.
+- `Run.CheckAbort()` is called in every wait loop: it leaves on `Run.Abort` or on an error of a background task.
 - `Run.Abort` is `volatile` and cleared at Init. `Continue` is still a plain field in `Set.Display`: it moves to `Run` as `volatile` **[planned, low priority]**.
 - Display **[planned, E]**: it gets a copy of the data and refreshes a few times per second. Today `UpdatePlot` uses `Dispatcher.Invoke`, so the worker waits for each repaint.
 
@@ -67,11 +68,15 @@ Rule: a histogram is acquired entirely after the last movement, except in a loop
 - With `SPC` and `DELAY` the board does not wait for the kernel: if a pass takes longer than `TimeMeas`, the histograms no longer match their interval in `CONT`. Use `TIME`.
 - More loops can have `Cont`: XY scan with X on LOOP5 in `RANGE`, and Y on LOOP4 in `NONE`, `CONT` or `RANGE`. X stops `Spc` when it goes back. For Y in `RANGE` the time of the way back of X is estimated from `Freq`, without acceleration; with Y in `CONT` X and Y are in step again at each line.
 - Position file: label, position, and optionally the end of the interval. A continuous movement needs also the point after the last pass (`CONT`: Last + Delta), or the end of the interval.
-- Not done yet: real position in `Acq`, `Wait` = `POS`, `Invert`.
+- Not done yet: `Invert`.
 
-`Acq`: one small record per histogram, in a ring parallel to the data. `Data.Acq` is the record of the current slice. Today: start (PC clock) and effective time, both in s.
-**[planned, B]** loop indices, overflow, position of each stepper. Used by the sub-header, by Trim (counts per second) and by continuous scans.
-Until the sub-header is there (C), the effective time is not saved in the data file.
+`Acq`: one small record per histogram. `Data.Acq` is the record of the current slice.
+- From the acquisition task, in a ring parallel to the data: `Start` (PC clock) and `TimeEff`, both in s.
+- From `Run.SetAcq`, just after the histogram is taken: `Pass`, `Loop` (Actual of LOOP1..LOOP5) and `Pos` (mean position of each stepper during the acquisition, user units).
+- The position comes from `Step.FastPos`, see below.
+- `Acq.Pos` is right also when the nominal position is not, e.g. a motor slower than asked.
+- **[planned]** overflow. `Acq` is used by the sub-header, by Trim (counts per second) and by continuous scans.
+- `Acq` is saved in the sub-header of each histogram.
 
 ## End of a histogram: `Set.Spc.Wait`
 It says who decides that a histogram is finished (C: `WaitEnd`).
@@ -81,7 +86,7 @@ It says who decides that a histogram is finished (C: `WaitEnd`).
 | `SPC` | clock of the board | `WaitDev` of each board | acquisition time |
 | `DELAY` | PC clock, from the real start of the board | `Spc.WaitEnd`, same for all boards | acquisition time |
 | `TIME` | PC clock, one click every `TimeMeas` | `Run.WaitEnd`, which calls `Spc.Next` | period of the loop, display and save included |
-| `POS` **[planned, with `Loop.Cont`]** | the stepper passes a position | `Run.WaitEnd`: `Step.WaitPos`, then `Spc.Next`. New goal for every histogram | position |
+| `POS` | the stepper passes a position | `Run.WaitPos`: `Step.WaitFast`, then `Spc.Next`. New goal for every histogram, also inside an interval if there are faster loops | position |
 | `MARKER` **[planned, H]** | marker of an external device | `WaitMarkerDev` of each board; Swabian: `TimeDifferences` with `next_channel` | synchronisation with the device |
 | `COUNT` **[planned, later]** | counts reached | needs a quick way to read the data often, without stopping the board | counts |
 
@@ -99,7 +104,7 @@ Abstract `Step` + one subclass per device (`StepMicro`, `StepSimAtt`). The base 
 Everything that takes a number is a `Step`: motors, Leoni switch, Manny, wavemeter, DMD. There is no Switch class.
 **[planned, F]** Devices without position readout: `TellPosDev` returns the goal after a fixed settling time.
 **[planned, D]** Devices on the same COM port share it through one small `Com` class (opened by the first, closed by the last).
-No `Task` inside `Step`: the controller is already asynchronous, so starting a move just means not waiting for it.
+No `Task` to move: the controller is already asynchronous, so starting a move just means not waiting for it. The only task reads the position, in the base class and never in a device.
 
 | Method | Meaning | C original |
 |---|---|---|
@@ -124,7 +129,14 @@ Usage patterns:
 - Run.Step: `Init; Move(goal); [Oscill]; [Move(home)]; Close`.
 
 Slow position readout (up to ~50 ms) **[planned, E]**: use `Estimate(t)` for real-time decisions. Real readings are timestamped at the midpoint between request and reply and reset `(t0, p0)`.
-Later (H): positions of fast acquisitions are interpolated between real readings, using the times in `Acq`.
+### Estimated position: `Step.FastPos`
+`Tell` asks the device and can take tens of ms. `FastPos(time)` answers at once: last estimate + speed * time (PC clock), inside the movement in progress.
+- The task `Follow` reads the real position, waits `TELL_POS_ms` (constant of each device), and again until the motor arrives.
+- Each reading corrects 30% of the difference, so the jitter of the readings is averaged. A difference that cannot be jitter is corrected at once.
+- If the real position does not change for 0.5 s, the measurement stops with an error.
+- Limits: during the acceleration the estimate is a little ahead until the first readings. The device reads its position at an unknown moment while it answers: the middle is assumed, so there can be a small constant shift.
+- `Wait` = `POS` needs a stepper in `RANGE`; with more than one, the one on the fastest loop is used.
+- Simulated on 10 ms histograms, with a stepper that takes 20 ms to answer and is 3% slow: error below 1 interval, against 6 for the nominal position.
 Long-term: stepper pulses into a spare Time Tagger input for exact positions in the photon time base.
 
 Why no threads in `Step`: an earlier version ran each move in a `Task` with a `CancellationTokenSource`; it was replaced (Dec 2026) because only blocking moves were used, it had a dispose/cancel race, and polling for exact equality could hang forever.
@@ -136,10 +148,33 @@ Simulators have `Sim` in the name (rules in `rules.md`). `SpcSimDos` simulates a
 `Data.Att` is the list of the simulated attenuators (dB, summed): each `StepSimAtt` adds its own. The simulated `Spc` reads it from its task at any time, so it follows the movement. `SpcSimDos` applies the mean transmission over the acquisition; `SpcSimMulti` the value at the end of the acquisition.
 No `static` variables in `Spc`, `Step` or `Data`: a second sensor must be possible later.
 
-## Data file **[planned, C]**
-Exact TRS `.DAT`: header 764 bytes, then for each loop pass and each page an optional sub-header of 204 bytes and the histogram (`uint`, 4 bytes per bin). Packed, no padding.
-The header has room only for LOOP3-5 (compatibility with FIT). All settings are in the `.json` with the same name.
-Today `Store` writes 256 bytes, almost all zero, and no sub-header.
+## Data file
+`Store`, as in TRS: header of 764 bytes, then for each loop pass and each page a sub-header of 204 bytes and the histogram (`uint`, 4 bytes per bin). Packed, no padding.
+- **Header**: same fields and order as `sHeader2` in TRS. It has room only for LOOP3-5. `FrameNum` = all the passes, `RamNum` = 1. Not in TRS2, so 0: `MeasNorm`, labels, `Const` (n, rho, thickness), Mamm.
+- **Sub-header**: always present, same length as in TRS but new content (`SubHeadVer` = 2, it is 1 in TRS). No program read the old one.
+
+| Byte | Type | Field |
+|---|---|---|
+| 0 | int | `Pass`, from 0 |
+| 4 | int | `Page`, from 0 |
+| 8 | int | `Board`, from 1 |
+| 12 | int | `Det`, from 1 |
+| 16 | int[5] | `Loop`: index of LOOP1..LOOP5, from 0 |
+| 36 | int[5] | `LoopVal`: value of LOOP1..LOOP5. In `RANGE` and `CONT`: beginning of the interval |
+| 56 | double | `Start`: s, from the time in the header |
+| 64 | double | `TimeNom`: s |
+| 72 | double | `TimeEff`: s |
+| 80 | double[10] | `Pos`: mean position of STEP1..STEP10 during the acquisition, user units |
+| 160 | 44 bytes | free, 0 |
+
+NumPy type to read it:
+```python
+sub = np.dtype([('Pass','<i4'), ('Page','<i4'), ('Board','<i4'), ('Det','<i4'), ('Loop','<i4',5), ('LoopVal','<i4',5),
+                ('Start','<f8'), ('TimeNom','<f8'), ('TimeEff','<f8'), ('Pos','<f8',10), ('Free','V44')])
+data = np.fromfile(path, np.dtype([('Sub', sub), ('Hist', '<u4', NUM_BINS)]), offset=764)
+```
+**Settings**: if `Set.Store.SaveSet` is on, all the settings go in a `.json` with the same name beside the `.DAT`, written at Init. `LoadSet` reads it. Only the `.DAT` is checked for overwriting: with a new name the `.json` follows it, and an old `.json` is overwritten. No data file, no `.json`.
+Files written by TRS2 before 28 Dec 2026 had a header of 256 bytes and no sub-header.
 
 ## Roi (Region of Interest)
 A ROI is a page (histogram) plus a range `First..Last` (bins). 32 ROIs, used by the Display (all ROIs) and by Trim (one ROI, by index).

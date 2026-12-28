@@ -87,7 +87,7 @@ namespace TRS2 {
             switch (wait) {
                 case "SPC": WaitDev(); break;                                      // clock of the board
                 case "DELAY": Clock.WaitUntil(start + time, Poll); break;          // PC clock, from the real start of the board
-                case "TIME": while (Poll() && !next.Wait(1)) { } break;            // Run decides, and calls Next
+                case "TIME" or "POS": while (Poll() && !next.Wait(1)) { } break;            // Run decides, and calls Next
                 default: throw new NotSupportedException($"Wait = {wait} not available");
             }
         }

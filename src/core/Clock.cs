@@ -11,8 +11,10 @@ namespace TRS2 {
 
         // Wait until the clock reaches goal (s), or as long as go() is true. go() can also throw, e.g. on Abort
         public static void WaitUntil(double goal, Func<bool> go) {
-            while (go() && Now < goal)
-                if (goal - Now > FAR) Thread.Sleep(10); else Thread.Yield();
+            while (go() && Now < goal) Pause(goal - Now);
         }
+
+        // One short pause inside a wait loop that will end in about left seconds
+        public static void Pause(double left) { if (left > FAR) Thread.Sleep(10); else Thread.Yield(); }
     }
 }

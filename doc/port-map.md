@@ -9,7 +9,7 @@ Status: `todo` · `partial` · `ported` (simulators) · `hw` (tested on hardware
 | `Measure`, `KernelGen` | `Run.Measure` | partial | B | acquisition stopped during moves, see `architecture.md`. Break, Trim, Invert missing |
 | `CompleteParmS` | `Set`, then `P` | partial | low | frozen copy `P` missing (change 2, low priority) |
 | `SetLoopActual` | `Run.LoopGet` | partial | B | LOOP5 inner, LOOP1 outer. `Invert` missing |
-| `CalcLoopIndex` | `Acq` | todo | B | loop numbers for the sub-header |
+| `CalcLoopIndex` | `Run.SetAcq`, `Acq.Loop` | ported | | loop numbers for the sub-header |
 | loop part of `CompleteParmS` | `Set.Loop.Num`, `Val`, `Step.InitPos` | ported | | First > Last goes down, with any sign of Delta. Delta = 0 not handled |
 | `DecideAction` | `Run.DecideAction` + `Run.Action` | partial | B | see the action table |
 | `Oscilloscope`, `RunOscilloscope` | `Run.Oscill`, `Run.Oscilloscope` | ported | | `SkipOscill` missing (B) |
@@ -69,7 +69,7 @@ Status: `todo` · `partial` · `ported` (simulators) · `hw` (tested on hardware
 |---|---|---|---|---|
 | `SpcInit`, `SpcClose`, `SpcReset`, `SpcTime`, `SpcStop`, `SpcWait`, `SpcOut`, `SpcGet` | `Spc` | ported | | C `P.Spc.Trash` (set by `MoveStep`, `Oscilloscope`, `AutoTrim`) becomes `Action.StopSpc`: `Spc` is stopped, and `Stop` discards the old histograms |
 | `CalcTime` | `Spc.TimeEffDev`, `Acq.TimeEff` | ported | | effective time of each board. Swabian: to test on hardware |
-| `WaitEnd` | `Set.Spc.Wait`, `Spc.WaitEnd`, `Run.WaitEnd` | partial | B, H | SPC, DELAY, TIME done. TIME keeps the period (in C it did not, if the board restarts at each pass). POS comes with `Loop.Cont`: C calculates the goal only once per sweep, so it does not work with RANGE. MARKER in H |
+| `WaitEnd` | `Set.Spc.Wait`, `Spc.WaitEnd`, `Run.WaitEnd` | partial | B, H | SPC, DELAY, TIME, POS done. TIME keeps the period (in C it did not, if the board restarts at each pass). POS: C calculates the goal only once per sweep, so it does not work with RANGE. MARKER in H |
 | `WaitCount` | | todo | later | needs a quick way to read the data often |
 | `CalcArea`, `CalcWidth`, `GetRange` | `Roi.Calc`, `Run.InitRoi` | ported | | Area in counts; Peak, Width in ps; `Fract = 0` → Width = (Last-First)·BinWidth |
 
@@ -97,8 +97,8 @@ Status: `todo` · `partial` · `ported` (simulators) · `hw` (tested on hardware
 |---|---|---|---|---|
 | `InitMem`, `CloseMem` | `Data` | ported | | |
 | `InitDataFile`, `DataSave`, `CloseDataFile` | `Store` | partial | C | histograms saved. If the file exists: `Display.AskFile` |
-| `CompileHeader` | `Store.CompileHead` | todo | C | today 256 bytes almost empty; TRS: 764 |
-| `CompileSub` | | todo | C | 204 bytes. `TimeEff` is 0 in C unless the ADC is on; `RoiLambda` carries the position of the first MICRO |
-| `SaveSet`, `LoadSet` | JSON | ported | C | copy next to the `.DAT` missing |
+| `CompileHeader` | `Store.CompileHead` | ported | | 764 bytes, checked with the structure of `MEASURE.H`. Labels, `Const`, Mamm are 0 |
+| `CompileSub` | `Store.CompileSub` | ported | | 204 bytes, new content: see `architecture.md` |
+| `SaveSet`, `LoadSet` | JSON, `Store.SaveSet` | ported | | also beside the `.DAT`, flag `SaveSet` |
 | `InitDisplay`, `DisplayPlot`, `DisplayRoi` | `Display` + `DisplayPage` | ported | E | plot refresh still blocks the worker |
 | `DisplayStatus`; plot, ROI and status every N loops | | todo | E | |

@@ -11,6 +11,7 @@ namespace TRS2
         public static volatile bool Abort;     // set by the GUI, checked by the worker
         private static Spc? spc;
         private static Step?[] step = new Step?[Konst.MAX_STEP];
+        private static int stepPos;            // stepper that ends the histograms with Wait = POS
         private static double click;           // s (Clock), end of the present pass with Wait = TIME
         private static double begin;           // s (Clock), start of the histogram of the present pass
 
@@ -44,7 +45,7 @@ namespace TRS2
 
         public static void Oscilloscope() {
             Exception? err = null;
-            try { Abort = false; InitData(); InitRoi(); InitSpc(); Display.Init(); Oscill(); }
+            try { Abort = false; InitData(); InitRoi(); InitSpc(); Display.Init(); LoopGet(0); Oscill(); }
             catch (AbortError) { Display.Text("ABORTED by user"); }
             catch (Exception ex) { err = ex; Display.Text("ERROR: " + ex.Message); }
             finally { Close(); }
@@ -55,12 +56,13 @@ namespace TRS2
         private static void Init() {
             Abort = false;
             CheckLoop();
-            Store.Init();   // first: SpcSwab needs the file name for SaveTags
-            InitData();     // before InitSpc: Spc takes Run.data when it is created
+            InitData();     // before Store: the header needs the number of pages; before InitSpc: Spc takes Run.data when it is created
+            Store.Init();   // before InitSpc: SpcSwab needs the file name for SaveTags
             InitRoi();
             CheckTrim();
             InitSpc();
             Display.Init();
+            LoopGet(0);     // the Oscilloscope works on the first point, not on the Actual left by the last run
             InitStep();
         }
 
@@ -76,9 +78,10 @@ namespace TRS2
                 if (Action.Oscill) Oscill();
                 if (Action.StartSpc) StartSpc();
                 StartCont();
-                if (Action.WaitEnd) WaitEnd();
+                if (Action.WaitEnd) WaitEnd(loop);
                 if (Action.CopyArchive) data!.CopyArchive(0);
                 if (Action.StopSpc) spc?.Stop();
+                SetAcq(loop);
                 if (Action.CalcRoi) CalcRoi();
                 if (Action.DisplayRoi) Display.Roi();
                 if (Action.DisplayPlot) Display.LogPlot();
@@ -103,6 +106,13 @@ namespace TRS2
         private static void CheckLoop() {
             foreach (var l in Set.Loop)
                 if (l.Num == 0) throw new InvalidOperationException($"LOOP{l.Number}: RANGE needs Last different from First");
+            // Wait = POS: stepper in RANGE on the fastest loop
+            stepPos = -1;
+            for (int iS = 0; iS < Konst.MAX_STEP; iS++) {
+                var s = Set.Step[iS];
+                if (s.Type != "NONE" && s.Loop >= 0 && Set.Loop[s.Loop].Cont == "RANGE" && (stepPos < 0 || s.Loop > Set.Step[stepPos].Loop)) stepPos = iS;
+            }
+            if (Set.Spc.Wait == "POS" && stepPos < 0) throw new InvalidOperationException("Wait = POS needs a stepper on a loop with Cont = RANGE");
         }
 
         private static void InitData() {
@@ -165,13 +175,23 @@ namespace TRS2
             click = begin = Clock.Now;
         }
 
+        private static void WaitEnd(int pass) {
+            if (Set.Spc.Wait == "POS") WaitPos(pass); else WaitTime();
+            spc?.Next();
+        }
+
         // Wait = TIME: one click every TimeMeas, display and save included. The clicks are not moved by a late pass: the next passes catch up
-        private static void WaitEnd() {
+        private static void WaitTime() {
             click += Set.Spc.TimeMeas;
             double late = Clock.Now - click;
             if (late > 0) Display.Text($"TIME: loop late by {late * 1000:F0} ms");
             Clock.WaitUntil(click, () => { CheckAbort(); return true; });
-            spc?.Next();
+        }
+
+        // Wait = POS: the stepper passes the end of the interval, divided among the passes of the faster loops
+        private static void WaitPos(int pass) {
+            int num = NumInner(Set.Step[stepPos].Loop);
+            if (!step[stepPos]!.WaitFast(step[stepPos]!.CalcWaitPos(pass % num, num))) Display.Text("POS: loop late");
         }
 
         private static void Oscill() {
@@ -214,6 +234,20 @@ namespace TRS2
             for (int iS = 0; iS < Konst.MAX_STEP; iS++) if (Action.WaitCont[iS]) step[iS]!.Wait();
         }
 
+        // Complete the record of the histogram just taken. The position of a moving stepper is estimated (FastPos), without asking the device
+        private static void SetAcq(int pass) {
+            ref Acq acq = ref data!.Acq;
+            acq.Pass = pass;
+            acq.Loop = Set.Loop.Select(l => l.Actual).ToArray();
+            acq.Pos = new double[Konst.MAX_STEP];
+            for (int iS = 0; iS < Konst.MAX_STEP; iS++) {
+                Step? s = step[iS];
+                if (s == null) continue;
+                acq.Pos[iS] = s.User(s.PosMean(acq.Start, acq.Start + acq.TimeEff));
+                if (s.Dir != 0) Display.Step(iS, acq.Pos[iS]);
+            }
+        }
+
         private static int NumLoops() {
             return Set.Loop[0].Num * Set.Loop[1].Num * Set.Loop[2].Num * Set.Loop[3].Num * Set.Loop[4].Num;
         }
@@ -239,7 +273,7 @@ namespace TRS2
             Action.Oscill = false;
             Action.StartSpc = !cont || pass == 0 || Disturb(pass);
             Action.StopSpc = !cont || pass == NumLoops() - 1 || Disturb(pass + 1);
-            Action.WaitEnd = Set.Spc.Wait == "TIME";
+            Action.WaitEnd = Set.Spc.Wait is "TIME" or "POS";
             Action.CopyArchive = true;
             //Action.CopyTemp = true;
             Action.CalcRoi = true;
@@ -308,10 +342,11 @@ namespace TRS2
         }
 
         // ===== INFRASTRUCTURE =====
-        // Called in every wait loop: leave on user Abort or on an error of the SPC acquisition task
+        // Called in every wait loop: leave on user Abort or on an error of a background task (Spc, stepper in a continuous movement)
         public static void CheckAbort() {
             if (Abort) throw new AbortError();
             spc?.CheckError();
+            foreach (Step? s in step) s?.CheckError();
         }
 
         // Run one close action; its error is logged and shown in the display, without stopping the others

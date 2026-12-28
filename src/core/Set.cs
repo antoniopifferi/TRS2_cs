@@ -25,7 +25,7 @@ namespace TRS2 {
 
         public partial class SpcData : ObservableObject {
             [ObservableProperty] private string type = "SIM_MULTI";
-            public string Wait { get; set; } = "SPC";   // who decides the end of a histogram: SPC | DELAY | TIME
+            public string Wait { get; set; } = "SPC";   // who decides the end of a histogram: SPC | DELAY | TIME | POS
             public double TimeMeas { get; set; } = 1.0;
             public double TimeOscill { get; set; } = 1.0;
             public int NumBins { get; set; } = 4096;
@@ -121,6 +121,7 @@ namespace TRS2 {
             public int Tag { get; set; } = 0;
             public string Type { get; set; } = "BINARY";
             public bool Save { get; set; } = true;
+            public bool SaveSet { get; set; } = true;   // settings beside the data file, same name with extension .json
         }
 
         public partial class DisplayData {

@@ -5,10 +5,13 @@ using System.Threading;
 using TypeData = System.UInt32; // 4 bytes
 
 namespace TRS2 {
-    // Small record that travels with each histogram
+    // Small record that travels with each histogram. Times come from the acquisition task, the rest from Run.SetAcq
     public struct Acq {
         public double Start;     // s, PC clock (see Clock)
         public double TimeEff;   // s, effective acquisition time
+        public int Pass;         // number of the loop pass, from 0
+        public int[] Loop;       // Actual of LOOP1..LOOP5
+        public double[] Pos;     // mean position of each stepper during the acquisition, user units
     }
 
     public sealed class Data

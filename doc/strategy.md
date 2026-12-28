@@ -30,7 +30,7 @@ About 2,000 lines of C# and 900 of XAML, versus about 15,000 lines of C.
 | Good | To fix |
 |---|---|
 | `Run`: Init → Loop → Close, as readable as `KernelGen` | ~~Data and position can go out of step~~ (done, change 1) |
-| `Step`: `Go` and `Wait` separated, no threads, stall and Abort handled | **Data files are not TRS files**: 256-byte header, almost empty (TRS: 764, plus 204 per curve) |
+| `Step`: `Go` and `Wait` separated, no threads, stall and Abort handled | ~~**Data files are not TRS files**: 256-byte header, almost empty (TRS: 764, plus 204 per curve)~~ (done) |
 | A new device is one small class (`StepMicro` has 54 lines) | Settings are read live: editing a loop during a measurement can stop it with an error |
 | Acquisition in the background, with a ring buffer | ~~Downward loops (First > Last) go up instead: 5→0 gives 5, 6, 7, 8, 9, 10~~ (done) |
 | Errors stop the measurement, close everything, then show the message | ~~A stepper with Loop = NONE stops the measurement with an error~~ (done) |
@@ -46,16 +46,16 @@ Seen by running the real core classes on the simulators: the data/position probl
 |---|---|---|---|
 | 1 | Acquire only when nothing moves | B | **done** (27 Dec 2026), to test on hardware |
 | 2 | One frozen copy of the settings, `P` | not fixed | **low priority** |
-| 3 | A small record for every acquisition, `Acq` | B | **started**: start and effective time (28 Dec 2026) |
+| 3 | A small record for every acquisition, `Acq` | B | **done** (28 Dec 2026): times, pass, loops, positions. Overflow comes with the boards |
 | 4 | A core without Windows, and the `Test` programme | A | **done** (27 Dec 2026) |
 | 5 | Everything that takes a number is a `Step` | D, F | to do |
 | 6 | A new device = one file + one line | F, G | to do |
 | 7 | 64-bit only, one file per vendor DLL | F, G | to do |
-| 8 | Data file: exact TRS `.DAT` + settings `.json` | C | to do |
+| 8 | Data file: exact TRS `.DAT` + settings `.json` | C | **done** (28 Dec 2026), sub-header with new content. To do: compare with reference files of TRS |
 | 9 | Display never slows the measurement | E | to do |
-| 10 | Continuous motion decided in one place | B | **CONT, RANGE and XY scan done** (28 Dec 2026), to test on hardware |
+| 10 | Continuous motion decided in one place | B | **done** (28 Dec 2026): CONT, RANGE, XY scan, estimated position. To test on hardware |
 | 11 | Trim | B, hardware in E | **next** |
-| 12 | Who decides the end of a histogram: `Wait` | B, H | **SPC, DELAY, TIME done** (28 Dec 2026), to test on hardware |
+| 12 | Who decides the end of a histogram: `Wait` | B, H | **SPC, DELAY, TIME, POS done** (28 Dec 2026), to test on hardware |
 
 The numbers are only names, not the order of work: the order is in section 5. First 1, then 11, then 3: they come before the devices, because everything else rests on them.
 
@@ -99,17 +99,16 @@ It gets a copy of the data and refreshes a few times per second. Needed for Trim
 
 **10. Continuous motion decided in one place.**
 `Loop.Cont` (NONE, CONT, RANGE) as in TRS, where CONT was called STEP. `Step.Mode` keeps only SINGLE and MULTI. `Cont` rules also when `Spc` starts and stops, with or without a stepper. Rules in `architecture.md`.
-Next, in this order: loop indices and real positions in `Acq` (change 3), `Wait` = `POS` (change 12), then the sub-header (change 8): all five loops, only useful fields, same total length as TRS (204 bytes).
 
 **11. Trim.**
 Before a measurement, a stepper is moved until the signal in a ROI is right: counts per second (`AREA`) or `WIDTH`. It is needed by the first setup.
 Same named steps as TRS, `Init` → `Auto` → `Check` → `Save`, but rewritten cleanly in its own file `src/core/Trim.cs`, with `Go`, `Stop` and `WaitPos` and without cases for single boards. In the kernel it is only one more `Action` flag, before or after Break.
-It comes just after change 1, which it needs (nothing acquired during a move by mistake). Counts per second use the set time at first, and the effective time when `Acq` is there (change 3). Settings, `TrimPage` and the check of the ROI at Init are already there.
+It comes just after change 1, which it needs (nothing acquired during a move by mistake). Counts per second use the effective time in `Acq` (change 3). Settings, `TrimPage` and the check of the ROI at Init are already there.
 Order: step by step on the area, then continuous motion with stop at the target, then the width, then saving the positions in the `.pos` file. Each one gets its scan in `Test`, with `StepSimAtt` as attenuator and `SpcSimDos`, which averages the attenuation over the acquisition, as needed by the continuous motion. The details are agreed in its own chat.
 
 **12. Who decides the end of a histogram: `Wait`.**
 As `WaitEnd` in TRS: the board (`SPC`), the PC (`DELAY`, `TIME`), a stepper (`POS`), an external device (`MARKER`), the counts (`COUNT`). Table and rules in `architecture.md`.
-Next: `POS` together with change 10, then `MARKER` on Swabian (H).
+Next: `MARKER` on Swabian (H).
 TODO for the future: `COUNT`, stop the acquisition when a number of counts is reached. It needs a quick way to read the data often.
 
 ### Not to do
@@ -163,7 +162,7 @@ The proposals are accepted as the working assumption. Questions 1, 3, 4, 5 and 6
 | # | Question | Needed for | Proposal |
 |---|---|---|---|
 | 1 | Which MICRO controller? TRS2 sends text (`1G100`), both TRS versions send 4 binary bytes | D | Support only the text one |
-| 2 | Sub-header effective time: TRS writes 0 unless the ADC is on | C | Write the true effective time |
+| 2 | ~~Sub-header effective time: TRS writes 0 unless the ADC is on~~ | C | Done: the true effective time |
 | 3 | Which Standa: 8SMC1 (USB) or 8SMC4 (COM)? TRS has both | F | Only 8SMC4 |
 | 4 | Which PI controller? | F | Serial protocol, without the old DLL |
 | 5 | Which Sync lines are really used? The parallel port has no simple access from modern Windows | H | Arduino digital line |

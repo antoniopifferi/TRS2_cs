@@ -1,12 +1,14 @@
 using System;
 using System.Diagnostics;
 using System.Threading;
+using System.Threading.Tasks;
 using System.IO;
 using System.Globalization;
 
 namespace TRS2 {
-    // Stepper base class. No threads inside: the controller moves by itself, so Go() just sends the command.
-    // All calls come from the measurement (worker) thread, see doc/architecture.md.
+    // Stepper base class. The controller moves by itself, so Go() just sends the command.
+    // All calls come from the measurement (worker) thread, see doc/architecture.md. Only exception: during a continuous movement
+    // the task Follow reads the position, and nobody else talks to the device. Devices have no threads.
     public abstract class Step {
         protected readonly int iS;
         protected int[] _start = [];   // one position for each pass of the loop
@@ -17,12 +19,22 @@ namespace TRS2 {
         public long Goal;           // goal of the last Go()
         public int Dir;             // direction of the last Go(): +1, -1, 0 = not moving
         public double FreqActual;   // actual speed (steps/s)
+        private double timeTell;    // s, how long the device took to answer the last Tell()
+        private long from;          // position at the last Go()
+
+        // Estimated position (FastPos)
+        private sealed record Fix(double Pos, double Time);   // steps, s (Clock)
+        private volatile Fix fix = new(0, 0);                 // the estimate starts from here
+        private Task? follow;                                 // corrects the estimate during a continuous movement
+        private readonly ManualResetEventSlim end = new();    // tells Follow to end
 
         // Constants
         static readonly string POS_DIR = Path.Combine(Konst.ROOT, "pos");
         const string POS_EXT = ".pos";
         const int POLL_MS = 20;         // polling interval in WaitPos
         const double STALL_MIN = 0.5;   // s, minimum time without movement before WaitPos gives up
+        const double CORRECT = 0.3;     // part of the error corrected by each reading, so that the jitter of the readings is averaged
+        protected virtual int TELL_POS_ms => 50;   // ms, pause between two readings during a continuous movement: each device has its own
 
         protected Step(int index) { iS = index; }
 
@@ -53,14 +65,17 @@ namespace TRS2 {
         public void Go(long goal) {
             Goal = Math.Clamp(goal, Set.Step[iS].MinHw, Set.Step[iS].MaxHw);
             Dir = Math.Sign(Goal - Pos);
+            from = Pos;
             if (Dir != 0) MoveDev(Goal);
+            fix = new(Pos, Clock.Now);
         }
 
         // Wait until the position has passed pos in the direction of movement, or the motor stalls (C: WaitPos)
         public void WaitPos(long pos) {
             if (Dir == 0) return;
-            double stall = Math.Max(2 / Math.Max(FreqActual, 1), STALL_MIN);
-            long last = Tell();
+            EndFollow();
+            double stall = TimeStall();
+            long last = Dir * (Pos - pos) >= 0 ? Pos : Tell();   // already passed at the last reading: do not ask again
             long t0 = Stopwatch.GetTimestamp();
             while (Dir > 0 ? Pos < pos : Pos > pos) {
                 Run.CheckAbort(); // leave on Abort or SPC error (Run.Rest stops the motor)
@@ -71,24 +86,97 @@ namespace TRS2 {
             ShowPos(Pos);
         }
 
-        public void Wait() { WaitPos(Goal); }
+        public void Wait() { WaitPos(Goal); Dir = 0; }
 
         // Move and wait (C: MoveStep with Wait=TRUE)
         public void Move(long goal) { Go(goal); Wait(); }
 
+        // Time without movement (s) after which the motor is considered stalled
+        private double TimeStall() => Math.Max(2 / Math.Max(FreqActual, 1), STALL_MIN);
+
         public void Stop() {
+            EndFollow();
             StopDev();
             Dir = 0;
             ShowPos(Tell());
         }
 
         public void Close() {
+            try { EndFollow(); } catch { }   // its error, if any, has already stopped the measurement
             try { StopDev(); }
             finally { CloseDev(); }
         }
 
-        // Read the position from the device and keep it in Pos
-        public long Tell() { Pos = TellPosDev(); return Pos; }
+        // Read the position from the device and keep it in Pos. It can take tens of ms: see FastPos
+        public long Tell() {
+            fix = new(Read(out double time), time);
+            return Pos;
+        }
+
+        private long Read(out double time) {
+            double start = Clock.Now;
+            Pos = TellPosDev();
+            timeTell = Clock.Now - start;
+            time = start + timeTell / 2;   // the device reads its position somewhere in between
+            return Pos;
+        }
+
+        // ===== ESTIMATED POSITION =====
+        // Position at a given time (s, Clock), at once and without asking the device: last estimate + speed * time, inside the movement in progress
+        public double FastPos(double time) {
+            if (Dir == 0) return Pos;
+            return Math.Clamp(Estimate(time), Math.Min(from, Goal), Math.Max(from, Goal));
+        }
+
+        private double Estimate(double time) { var f = fix; return f.Pos + Dir * FreqActual * (time - f.Time); }
+
+        // Task: real readings during a continuous movement. A difference that cannot be jitter (e.g. acceleration) is corrected at once
+        private void Follow() {
+            long last = Pos;
+            double moved = Clock.Now;
+            do {
+                long pos = Read(out double time);
+                double fast = Estimate(time), error = pos - fast;
+                if (Dir * (pos - Goal) >= 0) {   // arrived, some time ago: the estimate is changed only if it is still behind
+                    if (Dir * error > 0) fix = new(pos, time);
+                    return;
+                }
+                fix = new(Math.Abs(error) > FreqActual * timeTell + 1 ? pos : fast + CORRECT * error, time);
+                if (pos != last) { last = pos; moved = Clock.Now; }
+                else if (Clock.Now - moved > TimeStall()) throw new InvalidOperationException($"STEP {iS + 1} stalled at {User(pos)}, going to {User(Goal)}");
+            } while (!end.Wait(TELL_POS_ms));
+        }
+
+        private void EndFollow() {
+            Task? t = follow;
+            follow = null;
+            end.Set();
+            t?.GetAwaiter().GetResult();   // rethrow its error, if any
+        }
+
+        // Rethrow (on the measurement thread) the error raised in the task Follow, if any
+        public void CheckError() { if (follow?.IsFaulted == true) follow.GetAwaiter().GetResult(); }
+
+        // Wait until the estimated position has passed pos: precise to about 1 ms, because the device is not asked. False = it was already passed
+        public bool WaitFast(double pos) {
+            if (Dir * (pos - Goal) > 0) throw new InvalidOperationException($"STEP {iS + 1}: {User(pos)} is beyond the limits MinHw, MaxHw");
+            bool wait = false;
+            double left;
+            while ((left = Dir * (pos - FastPos(Clock.Now))) > 0) {
+                wait = true;
+                Run.CheckAbort();
+                Clock.Pause(left / Math.Max(FreqActual, 1));
+            }
+            return wait;
+        }
+
+        // Mean position between two times: in a movement by intervals (CONT) the motor rests for a while, then moves
+        public double PosMean(double start, double stop) {
+            const int NUM = 20;
+            double sum = 0;
+            for (int i = 0; i < NUM; i++) sum += FastPos(start + (stop - start) * (i + 0.5) / NUM);
+            return sum / NUM;
+        }
 
         public void SetVel(double freq) {
             FreqActual = Math.Abs(freq);
@@ -96,10 +184,10 @@ namespace TRS2 {
         }
 
         // Show the position in user units (hardware steps / Factor) in the Display page
-        private void ShowPos(long pos) {
-            double factor = Set.Step[iS].Factor;
-            Display.Step(iS, factor != 0 ? pos / factor : pos);
-        }
+        private void ShowPos(long pos) => Display.Step(iS, User(pos));
+
+        // Hardware steps -> user units
+        public double User(double pos) => Set.Step[iS].Factor != 0 ? pos / Set.Step[iS].Factor : pos;
 
         // Position of the actual pass, i.e. the beginning of the interval for a continuous movement
         public int CalcGoal() => _start[Set.Loop[Set.Step[iS].Loop].Actual];
@@ -110,6 +198,15 @@ namespace TRS2 {
             long goal = l.Cont == "RANGE" ? _stop[^1] : _stop[l.Actual];
             if (goal != Pos) SetVel((goal - Pos) / time);
             Go(goal);
+            if (Dir == 0) return;
+            end.Reset();
+            follow = Task.Factory.StartNew(Follow, TaskCreationOptions.LongRunning);
+        }
+
+        // End of the histogram number i of the num acquired in the actual interval of the loop (Wait = POS)
+        public double CalcWaitPos(int i, int num) {
+            int a = Set.Loop[Set.Step[iS].Loop].Actual;
+            return _start[a] + (double)(_stop[a] - _start[a]) * (i + 1) / num;
         }
 
         // Time (s) to go back from the end to the beginning of the range at normal speed

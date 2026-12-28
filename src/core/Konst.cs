@@ -21,11 +21,11 @@ namespace TRS2 {
         public static readonly string FILE_SET = Path.Combine(ROOT, "set", "TRS2.json");
         public static readonly string FILE_ERR = Path.Combine(ROOT, "set", "Error.log"); // error log, see Err
         public static readonly string REPO_DIR = Path.Combine(ROOT, "repo"); // optical properties files for SpcSimDos (e.g. Abdomen.Mua)
-        public const int HEAD_LEN = 256;
-        public const int HEAD_VER_SUB_UNO = 1;
+        public const int HEAD_LEN = 764;    // bytes, header of the data file, as in TRS
+        public const int SUB_LEN = 204;     // bytes, sub-header before each histogram: same length as in TRS, new content
         public const int HEAD_VER_DUE = 2;
         public const int HEAD_VER_GEN = 0;
-        public const int HEAD_IS_SUB = 0;
+        public const int HEAD_VER_SUB = 2;  // version of the sub-header: 1 = TRS, 2 = TRS2
         public const int MAX_ACQ = 512; // max number of slots for acq (full slice) in ring array
         public const int MAX_CURVE = 16; // max number of curves in plot
 

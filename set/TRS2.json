@@ -236,7 +236,8 @@
     "Prefix": "BBBBm",
     "Tag": 0,
     "Type": "BINARY",
-    "Save": true
+    "Save": true,
+    "SaveSet": true
   },
   "Display": {
     "Continue": false,
@@ -252,10 +253,10 @@
       "FileBreak": "",
       "Break": false,
       "Invert": false,
-      "Cont": "NONE",
       "First": 0,
       "Last": 0,
-      "Delta": 1
+      "Delta": 1,
+      "Cont": "NONE"
     },
     {
       "Number": 2,
@@ -265,10 +266,10 @@
       "FileBreak": "",
       "Break": false,
       "Invert": false,
-      "Cont": "NONE",
       "First": 0,
       "Last": 0,
-      "Delta": 1
+      "Delta": 1,
+      "Cont": "NONE"
     },
     {
       "Number": 3,
@@ -278,10 +279,10 @@
       "FileBreak": "",
       "Break": false,
       "Invert": false,
-      "Cont": "NONE",
       "First": 0,
       "Last": 0,
-      "Delta": 1
+      "Delta": 1,
+      "Cont": "NONE"
     },
     {
       "Number": 4,
@@ -291,23 +292,23 @@
       "FileBreak": "",
       "Break": false,
       "Invert": false,
-      "Cont": "NONE",
       "First": 1,
       "Last": 5,
-      "Delta": 1
+      "Delta": 1,
+      "Cont": "NONE"
     },
     {
       "Number": 5,
       "Home": 600,
-      "Num": 41,
-      "Actual": 40,
+      "Num": 40,
+      "Actual": 39,
       "FileBreak": "",
       "Break": false,
       "Invert": false,
-      "Cont": "NONE",
       "First": 600,
       "Last": 1000,
-      "Delta": 10
+      "Delta": 10,
+      "Cont": "RANGE"
     }
   ],
   "Step": [
