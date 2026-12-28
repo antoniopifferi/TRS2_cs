@@ -9,7 +9,6 @@ namespace TRS2 {
     // Simulator of a realistic TRS measurement from the values in DosPage (1 detector, 1 board)
     public class SpcSimDos : Spc {
         private double _seconds;
-        private double _trans; // mean transmission of the attenuator during the acquisition
         private double _sum;   // integral of the transmission (s)
         private double _start, _last, _lastTrans;   // s, start of the acquisition and last sample
         private TypeData[] _staging = [];
@@ -62,7 +61,7 @@ namespace TRS2 {
 
         protected override void GetDev() {
             PollDev();
-            _trans = _sum / (_last - _start);
+            double trans = _sum / (_last - _start);   // mean transmission of the attenuators during the acquisition
             double binWidth = Set.Spc.BinWidth; // ps
             double rho = Get("Rho"); // cm
             double mua = Get("Mua"); // cm-1
@@ -70,11 +69,11 @@ namespace TRS2 {
             double v = Konst.TEST_V; // cm/ps
             double z0 = 1.0 / mus; // cm
 
-            // A = K * Power * Responsivity * AcqTime
+            // A = K * Power * Responsivity * AcqTime * Transmission
             double k = z0 * Math.Pow(3.0 * mus / (4.0 * Math.PI * v), 1.5); // R(rho,t) = k * t^-5/2 * exp(...) [cm-2 ps-1]
             double photons = Get("Power") * 1e-3 * Get("Lambda") * 1e-9 / (Konst.PLANCK * Konst.C_LIGHT); // mW -> photons/s
             double collect = Get("Responsivity") * 1e-2 / Math.PI; // mm2 sr -> cm2, Lambertian radiance R/pi
-            double a = k * photons * collect * TimeEff * _trans;
+            double a = k * photons * collect * TimeEff * trans;
 
             for (int ib = 0; ib < _staging.Length; ib++) {
                 double t = (ib + 0.5) * binWidth;

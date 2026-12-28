@@ -35,7 +35,7 @@ namespace TRS2 {
             int numDet = Set.Spc.NumDet;
             int numBoard = Set.Spc.NumBoard;
             double binWidth = Set.Spc.BinWidth;
-            double att = Run.data!.Trans(); // read once per acquisition
+            double trans = Run.data!.Trans(); // transmission of the attenuators, read once per acquisition
 
             for (int ibd = 0; ibd < numBoard; ibd++) {
                 for (int id = 0; id < numDet; id++) {
@@ -53,7 +53,7 @@ namespace TRS2 {
 
                     int offset = ibd * numDet * numBins + id * numBins;
                     for (int ib = 0; ib < numBins; ib++) {
-                        double value = Konst.TEST_AREA * att * TimeEff / area * _dataD[ib];
+                        double value = Konst.TEST_AREA * trans * TimeEff / area * _dataD[ib];
                         value *= 1 - Konst.TEST_NOISE + Konst.TEST_NOISE * (2 * Random.Shared.NextDouble() - 1);
                         _staging[offset + ib] = (TypeData)value;
                     }

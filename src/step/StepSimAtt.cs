@@ -3,7 +3,7 @@ using System.Diagnostics;
 using System.Threading;
 
 namespace TRS2 {
-    // Simulated attenuator: a motor whose position, in user units, is the attenuation in dB.
+    // Simulated attenuator: a motor whose position, in user units, is the attenuation in dB. At 40 the signal is 10000 times lower.
     // The simulated Spc reads the attenuation at any time from its own task, so it follows the movement: here the lock is needed
     public class StepSimAtt : Step {
         protected override int TELL_POS_ms => 50;   // ms, pause between two readings during a continuous movement
@@ -19,8 +19,10 @@ namespace TRS2 {
 
         protected override void InitDev() {
             start = goal = _home;   // simulated motor starts at Home
-            Run.data!.Att.Add(() => SimPos() / Set.Step[iS].Factor);
+            Run.data!.SimAtt.Add(this);
         }
+
+        public double Att => SimPos() / Set.Step[iS].Factor;   // dB, now: also while it moves. See Data.Trans
 
         protected override void SetVelDev(double freq) { lock (sync) { Restart(goal); speed = freq > 0 ? freq : 100; } }
 

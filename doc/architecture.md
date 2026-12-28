@@ -147,7 +147,7 @@ Why no threads in `Step`: an earlier version ran each move in a `Task` with a `C
 Abstract `Spc` + devices (`SpcSwab`, `SpcSimMulti`, `SpcSimDos`). The base class has the task and the ring, subclasses only the device I/O (`...Dev` methods).
 Order in the task: `WaitEnd` → (`StopDev`, if the board did not decide the end) → `TimeEffDev` → `GetDev` → `RestartDev` → `CopyDev`. The restart comes before the copy, to keep the dead time short.
 Simulators have `Sim` in the name (rules in `rules.md`). Files in `repo` (e.g. `Abdomen.Mua`): a missing wavelength is interpolated linearly, outside the file there is an error. `SpcSimDos` simulates a realistic measurement from `DosPage`, with one detector. `SpcSimMulti` is simpler and has many detectors and boards.
-`Data.Att` is the list of the simulated attenuators (dB, summed): each `StepSimAtt` adds its own. The simulated `Spc` reads it from its task at any time, so it follows the movement. `SpcSimDos` applies the mean transmission over the acquisition; `SpcSimMulti` the value at the end of the acquisition.
+Simulated attenuation: the position of `StepSimAtt` in user units is the attenuation `Att` in dB (40 dB = signal 10000 times lower). `Data.SimAtt` is the list of these steppers, and `Data.Trans()` their total transmission now, 10^(-dB/10). The simulated `Spc` multiplies the signal by it. It reads it from its task at any time, so it follows the movement. `SpcSimDos` applies the mean transmission over the acquisition; `SpcSimMulti` the value at the end of the acquisition.
 No `static` variables in `Spc`, `Step` or `Data`: a second sensor must be possible later.
 
 ## Trim
@@ -162,11 +162,12 @@ It works at each step of its `Loop`, after the steppers have moved, before or af
 
 | Scan | Goes | Success | Best |
 |---|---|---|---|
-| `UP`, `DOWN` | towards +Delta, -Delta | `Sign` HIGHER: value > Goal. LOWER: value < Goal | highest or lowest |
+| `UP`, `DOWN` | position grows, falls | `Sign` HIGHER: value > Goal. LOWER: value < Goal | highest or lowest |
 | `MIDDLE` | first back by Num * Delta / 2, then up | same | same |
-| `RANGE` | value between Low and High: it does not move. Below Goal: up. Above: down | value on the other side of Goal, `Sign` not used | nearest to Goal |
+| `RANGE` | value between Low and High: it does not move. Below Goal: where the signal grows. Above: where it falls | value on the other side of Goal, `Sign` not used | nearest to Goal |
 
-- `RANGE` assumes that the signal grows towards +Delta. If it falls (e.g. attenuation in dB), use a negative `Delta`.
+- `Delta` is only a size, its sign is ignored. If it is less than one step of the motor (`Delta` * `Factor`), there is an error at Init.
+- `RANGE` must know where the signal grows: `Sign` of the stepper (Step page), `POS` = with the position, `NEG` = against it, e.g. an attenuation in dB.
 - `CONT`: the value is the mean over an interval, and the motor stops after it, so it ends about one interval beyond the goal. A smaller `Delta` is more precise.
 - `Wait` in `LIGHT`, and in the first histogram: `SPC`, or `DELAY` for all the others.
 - `Status` shows ROI values, position and trial during the Trim, `Display` shows the plot. Until the plot is refreshed separately (stage E), a refresh slower than `Time` delays the stop of the motor.

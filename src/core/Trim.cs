@@ -18,7 +18,8 @@ namespace TRS2 {
         private Roi roi = null!;         // ROI of the actual step
         private readonly Dictionary<int, double> found = [];   // final position (user units) for each loop value, see Save
         private long origin, delta;      // steps
-        private int dir;                 // direction of the scan: +1 = towards +Delta
+        private int dir;                 // direction of the scan: +1 = the position grows
+        private bool higher;             // success = value higher than Goal, otherwise lower
         private int num;                 // trials, fewer than set.Num if the stepper has a limit
         private int trial, trialBest;    // 0 = before moving
         private double best;             // best value until now
@@ -97,24 +98,27 @@ namespace TRS2 {
         // Choose the ROI and go to the first point: where the stepper is, or half a scan before (MIDDLE)
         private void Init() {
             roi = Run.roi[RoiAt(set.Loop < 0 ? 0 : Set.Loop[set.Loop].Actual)];
-            delta = (long)Math.Round(set.Delta * Set.Step[set.Step].Factor);
+            delta = Steps(set);
             dir = set.Scan == "DOWN" ? -1 : 1;
+            higher = set.Sign == "HIGHER";
             trial = trialBest = 0;
             if (set.Scan == "MIDDLE") step.Move(step.Pos - set.Num * delta / 2);
             origin = posBest = step.Pos;
         }
 
-        // Without moving: perhaps the goal is already reached. RANGE also chooses the direction here
+        // Without moving: perhaps the goal is already reached. RANGE also chooses the direction here: the signal must grow if it is below Goal.
+        // Sign of the stepper: POS = the signal grows with the position, NEG = it falls (attenuator in dB)
         private void First() {
             Acquire();
             if (set.Scan == "RANGE") {
                 double value = Value();
-                dir = value > set.GoalCps ? -1 : 1;
+                higher = !(value > set.GoalCps);
+                dir = higher == (Set.Step[set.Step].Sign != "NEG") ? 1 : -1;
                 best = value;
                 success = value > set.LowCps && value < set.HighCps;
             }
             else {
-                best = Higher ? double.MinValue : double.MaxValue;
+                best = higher ? double.MinValue : double.MaxValue;
                 Check(origin);
             }
             Show();
@@ -155,6 +159,9 @@ namespace TRS2 {
         }
 
         // ===== TOOLS =====
+        // Delta in steps of the motor, always as a size: the direction comes from Scan (and from Factor, if it is negative)
+        public static long Steps(SetData.TrimData t) => (long)Math.Round(Math.Abs(t.Delta) * Set.Step[t.Step].Factor);
+
         private long Goal(int i) => origin + dir * i * delta;
 
         // One histogram with the stepper at rest
@@ -171,15 +178,12 @@ namespace TRS2 {
             return roi.Area / Run.data.Acq.TimeEff;
         }
 
-        // Which side of the goal is a success. In RANGE it is the side opposite to the first value
-        private bool Higher => set.Scan == "RANGE" ? dir > 0 : set.Sign == "HIGHER";
-
         // C: CheckTrimGoal
         private void Check(long pos) {
             double value = Value();
             if (double.IsNaN(value)) return;
-            success = Higher ? value > set.GoalCps : value < set.GoalCps;
-            bool improved = double.IsNaN(best) || (set.Scan == "RANGE" ? Math.Abs(value - set.GoalCps) < Math.Abs(best - set.GoalCps) : Higher ? value > best : value < best);
+            success = higher ? value > set.GoalCps : value < set.GoalCps;
+            bool improved = double.IsNaN(best) || (set.Scan == "RANGE" ? Math.Abs(value - set.GoalCps) < Math.Abs(best - set.GoalCps) : higher ? value > best : value < best);
             if (success || improved) { best = value; posBest = pos; trialBest = trial; }
         }
 

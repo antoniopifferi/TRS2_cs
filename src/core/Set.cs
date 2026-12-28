@@ -160,7 +160,7 @@ namespace TRS2 {
             public int Com { get; set; }
             public int Axis { get; set; } = 1;
             public string Mode { get; set; } = "SINGLE";
-            public string Sign { get; set; } = "POS";
+            public string Sign { get; set; } = "POS";   // POS: the signal grows with the position, NEG: it falls (e.g. attenuation in dB). Used by Trim RANGE
             public int Loop { get; set; } = -1;
             public string Hold { get; set; } = "OFF";
             public string Lcd { get; set; } = "OFF";
@@ -189,7 +189,7 @@ namespace TRS2 {
             public string Sign { get; set; } = "HIGHER";    // success when the value is HIGHER or LOWER than Goal (not used by RANGE)
             public int Roi { get; set; } = 0;               // ROI_01: a Trim always needs a ROI. Not used if there is a FileName
             public double Time { get; set; }     // s, for each trial
-            public double Delta { get; set; }    // user units, for each trial
+            public double Delta { get; set; }    // user units, for each trial. Only a size: its sign is ignored
             public int Num { get; set; }         // maximum number of trials
             public string Scan { get; set; } = "RANGE";
             public string OnBreak { get; set; } = "BEFORE";

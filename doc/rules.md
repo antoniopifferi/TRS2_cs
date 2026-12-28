@@ -48,7 +48,7 @@ A new board works the same way: copy `SpcSimMulti.cs`, then use `src/spc`, `Run.
 - **Simulator**: an instrument made only of software, to test the kernel, Trim, display and data file. One class in its own file, `SpcSimXxx` or `StepSimXxx`, `SIM_XXX` in the `Type` list.
 - **Virtual mode**: the real driver, fed by the virtual device of the vendor or by a recorded file (Swabian `VIRTUAL`). It is an option in the page of that device, only if the vendor provides it.
 - No general Real/Virtual flag, and no simulated part inside a real device.
-- Simulators act on each other only through shared quantities in `Data`, like `Data.Att`, never directly. Real devices never use these quantities.
+- Simulators act on each other only through shared quantities in `Data`, like `Data.Trans()`, never directly. Real devices never use these quantities.
 
 ## Before every commit
 - [ ] It compiles without new warnings.

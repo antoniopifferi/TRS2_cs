@@ -33,8 +33,8 @@ namespace TRS2 {
         public volatile int Produced; // histograms written by the acquisition task
         public volatile int Consumed; // histograms taken by the measurement
 
-        public readonly List<Func<double>> Att = [];  // simulated attenuators (dB, positive = fewer counts): added by StepSimAtt, read by the simulated Spc
-        public double Trans() => Math.Pow(10, -Att.Sum(att => att()) / 10);   // transmission of all of them now
+        public readonly List<StepSimAtt> SimAtt = [];   // simulated attenuators, used only by the simulated Spc
+        public double Trans() => Math.Pow(10, -SimAtt.Sum(s => s.Att) / 10);   // transmission now: 40 dB = 1/10000. More attenuators are summed
 
         public Data() {
             NumBins = Set.Spc.NumBins;

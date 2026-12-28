@@ -288,7 +288,7 @@
       "Number": 4,
       "Home": 0,
       "Num": 5,
-      "Actual": 0,
+      "Actual": 4,
       "FileBreak": "",
       "Break": false,
       "Invert": false,
@@ -300,14 +300,14 @@
     {
       "Number": 5,
       "Home": 600,
-      "Num": 26,
-      "Actual": 1,
+      "Num": 6,
+      "Actual": 5,
       "FileBreak": "",
       "Break": false,
       "Invert": false,
       "First": 600,
       "Last": 1100,
-      "Delta": 20,
+      "Delta": 100,
       "Cont": "NONE"
     }
   ],
@@ -398,18 +398,18 @@
       "Com": 0,
       "Axis": 1,
       "Mode": "SINGLE",
-      "Sign": "POS",
+      "Sign": "NEG",
       "Loop": -1,
       "Hold": "OFF",
       "Lcd": "OFF",
       "FileName": "",
       "MinHw": -2147483648,
       "MaxHw": 2147483647,
-      "FreqMin": 0,
-      "FreqMax": 0,
-      "Freq": 0,
-      "FreqDelta": 0,
-      "Factor": 10,
+      "FreqMin": 100,
+      "FreqMax": 100,
+      "Freq": 100,
+      "FreqDelta": 10,
+      "Factor": 1,
       "Sort": false
     },
     {
@@ -522,7 +522,7 @@
       "Wait": "POS",
       "Target": "AREA",
       "LowCps": 400000,
-      "GoalCps": 60000,
+      "GoalCps": 600000,
       "HighCps": 800000,
       "Sign": "HIGHER",
       "Roi": 0,
@@ -740,7 +740,7 @@
       "Name": "Ref",
       "First": 0,
       "Last": 4095,
-      "Fract": 0.5
+      "Fract": 0
     },
     {
       "Name": "Sig",
@@ -755,7 +755,7 @@
       "Page": 0,
       "First": 0,
       "Last": 4095,
-      "Fract": 0.5
+      "Fract": 0
     },
     {
       "Number": 2,
@@ -769,7 +769,7 @@
       "Page": 1,
       "First": 0,
       "Last": 4095,
-      "Fract": 0.5
+      "Fract": 0
     },
     {
       "Number": 4,
@@ -783,7 +783,7 @@
       "Page": 2,
       "First": 0,
       "Last": 4095,
-      "Fract": 0.5
+      "Fract": 0
     },
     {
       "Number": 6,
@@ -797,7 +797,7 @@
       "Page": 3,
       "First": 0,
       "Last": 4095,
-      "Fract": 0.5
+      "Fract": 0
     },
     {
       "Number": 8,
@@ -811,7 +811,7 @@
       "Page": 4,
       "First": 0,
       "Last": 4095,
-      "Fract": 0.5
+      "Fract": 0
     },
     {
       "Number": 10,
@@ -825,7 +825,7 @@
       "Page": 5,
       "First": 0,
       "Last": 4095,
-      "Fract": 0.5
+      "Fract": 0
     },
     {
       "Number": 12,
@@ -839,7 +839,7 @@
       "Page": 6,
       "First": 0,
       "Last": 4095,
-      "Fract": 0.5
+      "Fract": 0
     },
     {
       "Number": 14,
@@ -853,7 +853,7 @@
       "Page": 7,
       "First": 0,
       "Last": 4095,
-      "Fract": 0.5
+      "Fract": 0
     },
     {
       "Number": 16,
@@ -867,7 +867,7 @@
       "Page": 8,
       "First": 0,
       "Last": 4095,
-      "Fract": 0.5
+      "Fract": 0
     },
     {
       "Number": 18,
@@ -881,7 +881,7 @@
       "Page": 9,
       "First": 0,
       "Last": 4095,
-      "Fract": 0.5
+      "Fract": 0
     },
     {
       "Number": 20,
@@ -895,7 +895,7 @@
       "Page": 10,
       "First": 0,
       "Last": 4095,
-      "Fract": 0.5
+      "Fract": 0
     },
     {
       "Number": 22,
@@ -909,7 +909,7 @@
       "Page": 11,
       "First": 0,
       "Last": 4095,
-      "Fract": 0.5
+      "Fract": 0
     },
     {
       "Number": 24,
@@ -923,7 +923,7 @@
       "Page": 12,
       "First": 0,
       "Last": 4095,
-      "Fract": 0.5
+      "Fract": 0
     },
     {
       "Number": 26,
@@ -937,7 +937,7 @@
       "Page": 13,
       "First": 0,
       "Last": 4095,
-      "Fract": 0.5
+      "Fract": 0
     },
     {
       "Number": 28,
@@ -951,7 +951,7 @@
       "Page": 14,
       "First": 0,
       "Last": 4095,
-      "Fract": 0.5
+      "Fract": 0
     },
     {
       "Number": 30,
@@ -965,7 +965,7 @@
       "Page": 15,
       "First": 0,
       "Last": 4095,
-      "Fract": 0.5
+      "Fract": 0
     },
     {
       "Number": 32,

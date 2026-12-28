@@ -147,6 +147,7 @@ namespace TRS2
                 var t = Set.Trim[i];
                 if (t.Step < 0) continue;
                 if (Set.Step[t.Step].Type == "NONE") throw new InvalidOperationException($"Trim {i + 1}: STEP{t.Step + 1} is NONE");
+                if (Trim.Steps(t) == 0) throw new InvalidOperationException($"Trim {i + 1}: Delta = {t.Delta} is less than one step of STEP{t.Step + 1}, whose Factor is {Set.Step[t.Step].Factor} (steps per unit)");
                 if (IsCont(Set.Step[t.Step].Loop)) throw new InvalidOperationException($"Trim {i + 1}: STEP{t.Step + 1} is on a loop with Cont");
                 foreach (var s in Set.Step)
                     if (s.Type != "NONE" && s.Loop >= 0 && Set.Loop[s.Loop].Cont == "RANGE" && t.Loop >= s.Loop)

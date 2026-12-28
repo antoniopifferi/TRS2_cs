@@ -54,7 +54,7 @@ Status: `todo` · `partial` · `ported` (simulators) · `hw` (tested on hardware
 | Device | C | C# | Status | Stage | Notes |
 |---|---|---|---|---|---|
 | MICRO | `*Micro` | `StepMicro` | partial | D | C# sends text (`1G100`), C sends 4 binary bytes: which controller? Two axes on one COM not possible yet. Check `goal - 1` for negative goals |
-| Simulated attenuator | — | `StepSimAtt` | ported | | sets `Data.Att` |
+| Simulated attenuator | — | `StepSimAtt` | ported | | gives `Data.Trans()` |
 | Arduino | `*Ard` | | todo | F | text protocol, like MICRO in C#. C does not wait for the end of the move |
 | Leoni switch | `*SwitchLeoni` | | todo | F | `ch%d`, 57600 baud, no position readout |
 | Manny | `*Manny` | | todo | F | goal 1 = on, 2 = off; slow (waits of several seconds) |
@@ -88,7 +88,7 @@ Status: `todo` · `partial` · `ported` (simulators) · `hw` (tested on hardware
 |---|---|---|---|
 | `InitTrim` | `Trim.ReadRoi` | ported | `.TRM` file, same format as in C, where only 0 is no Trim (here also -1). C bug: `numread` grows for every loop value; the "not enough points" check is inside the read loop |
 | `AutoTrim` | `Trim.Auto` | ported | only `CONT` and `LIGHT` (the other types have no code in C). After a success the stepper stays where it is, otherwise it goes to the best point (C: only with `POS`). In C the Swabian is missing from `is_any_SPC`, so its counts add up over the trials: do not compare with TRS on Swabian |
-| `CheckTrimGoal` | `Trim.Check` | ported | only `AREA` and `WIDTH`. `Sign` decides the success (C: the direction of the movement did). Counts are divided by the effective time (`Acq.TimeEff`). C `TARGET_AREAWIDTH` is replaced by `MIN_AREA` |
+| `CheckTrimGoal` | `Trim.Check` | ported | only `AREA` and `WIDTH`. `Sign` decides the success (C: the direction of the movement did). In `RANGE` the direction comes from `Sign` of the stepper (C: the signal had to grow with the position; `Sign` was only for old motors). Counts are divided by the effective time (`Acq.TimeEff`). C `TARGET_AREAWIDTH` is replaced by `MIN_AREA` |
 | `SaveTrim` | `Trim.Save` | ported | the name suggested is the one of the data file (C: the `.pos` file of the stepper is overwritten). The copy of an existing file is always made. Loop values missing in the old file are added |
 | branch `BinaryTrim` (2019) | | decide | binary search, "working on DOS", never merged in `SwabAP` |
 

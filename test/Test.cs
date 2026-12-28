@@ -168,6 +168,7 @@ namespace TRS2 {
                 double att = 10 * Math.Log10(area[0] / area[i]);
                 Check(Math.Abs(att - 10 * i) < 0.5, $"set {10 * i} dB, measured {att:F1} dB");
             }
+            Check(Math.Abs(area[0] / area[4] / 10000 - 1) < 0.05, $"40 dB: signal reduced by {area[0] / area[4]:F0} instead of 10000");
         }
 
         // First > Last goes down, and at the end the stepper goes back Home
@@ -478,11 +479,12 @@ namespace TRS2 {
         }
 
         // RANGE from above and from below: it stops at 10 dB, just after the goal, and the data that follow are measured there.
-        // The signal falls with the position (dB): Delta is negative. LOOP5 has 3 points: Trim at each one, the second time it does not move
+        // The signal falls with the position (dB): Sign of the stepper = NEG. The sign of Delta is ignored. LOOP5 has 3 points: Trim at each one, the second time it does not move
         static void TrimRange(string type, string wait) {
             double full = Full(0.1) / 0.1;
             Set.Spc.Wait = wait == "POS" ? "SPC" : wait;
-            Trim(type, wait, "RANGE", delta: -0.5, num: 50);
+            Set.Step[0].Sign = "NEG";
+            Trim(type, wait, "RANGE", delta: 0.5, num: 50);
             Set.Trim[0].GoalCps = full / 10;
             Set.Trim[0].LowCps = full / 14;
             Set.Trim[0].HighCps = full / 7;
@@ -490,6 +492,7 @@ namespace TRS2 {
             Stepper(loop: 1, factor: 100, freq: 5000);
             foreach (int first in new[] { 0, 20 }) {
                 Loop(1, first, first);
+                Set.Trim[0].Delta = -Set.Trim[0].Delta;
                 Measure();
                 Check(area.Count == 3, $"{area.Count} points instead of 3");
                 double over = first == 0 ? pos[0] - 10 : 10 - pos[0];
@@ -531,7 +534,9 @@ namespace TRS2 {
         static void TrimWidth(string type) {
             Stepper(loop: 0, factor: 100, freq: 5000);
             Run.Abort = false;
-            foreach (var (scan, goal, min, max) in new[] { ("UP", 0.0, 6.4, 7.6), ("UP", 160.0, 3.9, 5.1) }) {   // width 160 at position 4
+            foreach (var (scan, sign, goal, min, max) in new[] { ("UP", "POS", 0.0, 6.4, 7.6), ("UP", "NEG", 160.0, 3.9, 5.1),   // width 160 at position 4
+                                                                 ("RANGE", "NEG", 160.0, 3.9, 5.1), ("RANGE", "POS", 160.0, 0, 0) }) {   // the last: wrong side, back to the start
+                Set.Step[0].Sign = sign;
                 Run.data = new Data();
                 Run.roi = [new Roi { Page = 0, First = 0, Last = Set.Spc.NumBins - 1, Fract = 0.5, Valid = true }];
                 Roi.NumBins = Set.Spc.NumBins;
@@ -543,7 +548,7 @@ namespace TRS2 {
                 Trim(type, "TIME", scan, delta: 1, num: 12);
                 (Set.Trim[0].Target, Set.Trim[0].Sign, Set.Trim[0].GoalCps) = ("WIDTH", "LOWER", goal);
                 new Trim(0, step, spc).Auto();
-                Console.Write($"goal {goal} ps: {step.User(step.Pos):F2}  ");
+                Console.Write($"{scan} {sign}: {step.User(step.Pos):F2}  ");
                 Check(step.User(step.Pos) >= min && step.User(step.Pos) <= max, $"goal {goal} ps: stopped at {step.User(step.Pos):F2} instead of {min}..{max}");
                 spc.Close();
                 step.Close();
@@ -559,7 +564,7 @@ namespace TRS2 {
                     Set.Dos[3].Value = power;
                     Trim(type, "SPC", scan, delta: 5, num: 10);
                     (Set.Trim[0].Target, Set.Trim[0].Sign, Set.Trim[0].GoalCps, Set.Trim[0].Status) = ("WIDTH", "LOWER", scan == "UP" ? 0 : 1, true);
-                    if (scan == "RANGE") Set.Trim[0].Delta = -5;     // width above Goal: it goes towards -Delta, i.e. up in dB
+                    Set.Step[0].Sign = "NEG";   // RANGE, width above Goal: it goes up in dB
                     Measure();
                     string name = $"{scan}, power {power}";
                     Check(trimRoi.Count == 11, $"{name}: {trimRoi.Count} points instead of 11");
@@ -581,7 +586,7 @@ namespace TRS2 {
             protected override void SetTimeDev(double seconds) => this.seconds = seconds;
             protected override void WaitDev() { double end = Clock.Now + seconds; while (Running && Clock.Now < end) { Thread.Sleep(2); PollDev(); } }
             protected override void PollDev() {
-                double now = Clock.Now, sigma = (100 + 20 * Math.Abs(Run.data!.Att.Sum(a => a()) - 7)) / 2.355 / Set.Spc.BinWidth;
+                double now = Clock.Now, sigma = (100 + 20 * Math.Abs(Run.data!.SimAtt.Sum(s => s.Att) - 7)) / 2.355 / Set.Spc.BinWidth;
                 if (now - last < 0.002) return;
                 for (int i = 0; i < sum.Length; i++) { double u = (i - sum.Length / 2) / sigma; sum[i] += (now - last) * 1e6 / sigma * Math.Exp(-u * u / 2); }
                 last = now;
@@ -633,6 +638,10 @@ namespace TRS2 {
             Measure(errorExpected: true);
             Check(error.Contains("stalled"), "no error for a stalled stepper");
             StepSimAtt.SpeedError = 0;
+            Set.Trim[0].Delta = 0.4;
+            Measure(errorExpected: true);
+            Check(error.Contains("less than one step"), "no error for a Delta of 0 steps");
+            Set.Trim[0].Delta = 10;
             Set.Loop[0].Cont = "CONT";
             Measure(errorExpected: true);
             Check(error.Contains("Cont"), "no error for the stepper of a loop with Cont");
@@ -750,7 +759,7 @@ namespace TRS2 {
                 Check(Rows(data) == "500 7 | 520 7" && asked.Count == 1, "without file: " + Rows(data));
                 Set.Trim[0].FileName = "";
 
-                Set.Trim[1] = new(2) { Step = 0, Loop = 4, Type = "LIGHT", Scan = "UP", Sign = "HIGHER", GoalCps = 1, Time = 0.05, Prompt = true };
+                Set.Trim[1] = new(2) { Step = 0, Loop = 4, Type = "LIGHT", Scan = "UP", Sign = "HIGHER", GoalCps = 1, Time = 0.05, Delta = 1, Prompt = true };
                 answerPos = null;
                 Measure();
                 Check(asked.SequenceEqual(["_Data0000_TRIM1.pos", "_Data0000_TRIM2.pos"]), "two Trims: asked " + string.Join(", ", asked));
