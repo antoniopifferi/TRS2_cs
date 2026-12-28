@@ -10,12 +10,14 @@ namespace TRS2
         public static volatile bool Abort;     // set by the GUI, checked by the worker
         private static Spc? spc;
         private static Step?[] step = new Step?[Konst.MAX_STEP];
+        private static double click;           // s (Clock), end of the present pass with Wait = TIME
 
         private static class Action {
             public static bool Oscill;
             public static bool MoveStep;                               // at least one stepper moves
             public static bool[] Step = new bool[Konst.MAX_STEP];      // which stepper moves
             public static bool StopSpc;                                // something in this pass disturbs the acquisition
+            public static bool WaitEnd;                                // Run decides the end of the histogram
             public static bool CopyArchive;
             public static bool CopyTemp;
             public static bool CalcRoi;
@@ -67,7 +69,8 @@ namespace TRS2
                 if (Action.StopSpc) spc?.Stop();
                 if (Action.MoveStep) MoveStep();
                 if (Action.Oscill) Oscill();
-                if (spc?.Running == false) spc.Start(Set.Spc.TimeMeas);   // after a stop: only clean data from here
+                if (spc?.Running == false) StartSpc();   // after a stop: only clean data from here
+                if (Action.WaitEnd) WaitEnd();
                 if (Action.CopyArchive) data!.CopyArchive(0);
                 if (Action.CalcRoi) CalcRoi();
                 if (Action.DisplayRoi) Display.Roi();
@@ -144,9 +147,23 @@ namespace TRS2
             }
         }
 
+        private static void StartSpc() {
+            spc!.Start(Set.Spc.TimeMeas, Set.Spc.Wait);
+            click = Clock.Now;
+        }
+
+        // Wait = TIME: one click every TimeMeas, display and save included. The clicks are not moved by a late pass: the next passes catch up
+        private static void WaitEnd() {
+            click += Set.Spc.TimeMeas;
+            double late = Clock.Now - click;
+            if (late > 0) Display.Text($"TIME: loop late by {late * 1000:F0} ms");
+            Clock.WaitUntil(click, () => { CheckAbort(); return true; });
+            spc?.Next();
+        }
+
         private static void Oscill() {
             Display.Text("Oscilloscope, press CONTINUE to go on");
-            spc?.Start(Set.Spc.TimeOscill);
+            spc?.Start(Set.Spc.TimeOscill, Set.Spc.Wait == "SPC" ? "SPC" : "DELAY");   // no loop here: only the clock of the board or of the PC
             while (!Set.Display.Continue) {
                 CheckAbort();
                 data!.CopyTemp();
@@ -188,6 +205,7 @@ namespace TRS2
                 newloop[iL] = newloop[iL + 1] && firstloop[iL + 1];
             Action.Oscill = false;
             Action.Save = Set.Store.Save;
+            Action.WaitEnd = Set.Spc.Wait == "TIME";
             Action.CopyArchive = true;
             //Action.CopyTemp = true;
             Action.CalcRoi = true;

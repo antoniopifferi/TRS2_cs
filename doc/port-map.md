@@ -27,7 +27,7 @@ Status: `todo` · `partial` · `ported` (simulators) · `hw` (tested on hardware
 | C flag | C# | Status | Stage |
 |---|---|---|---|
 | `MoveStep`, `WaitStep` | `Action.MoveStep`, `Action.Step` | ported | |
-| `SpcTime`, `SpcReset`, `SpcStop`, `SpcOut`, `WaitEnd` | `Action.StopSpc`, `Spc.Running`, `Action.CopyArchive` | ported | |
+| `SpcTime`, `SpcReset`, `SpcStop`, `SpcOut`, `WaitEnd` | `Action.StopSpc`, `Spc.Running`, `Action.WaitEnd`, `Action.CopyArchive` | ported | |
 | `Break` | | todo | B |
 | `Trim` | | todo | B |
 | `DataSave` | `Action.Save` | partial | C |
@@ -68,13 +68,14 @@ Status: `todo` · `partial` · `ported` (simulators) · `hw` (tested on hardware
 | C | C# | Status | Stage | Notes |
 |---|---|---|---|---|
 | `SpcInit`, `SpcClose`, `SpcReset`, `SpcTime`, `SpcStop`, `SpcWait`, `SpcOut`, `SpcGet` | `Spc` | ported | | C `P.Spc.Trash` (set by `MoveStep`, `Oscilloscope`, `AutoTrim`) becomes `Action.StopSpc`: `Spc` is stopped, and `Stop` discards the old histograms |
-| `CalcTime` | `Acq` | todo | B | effective time of each board |
-| `WaitEnd`, `WaitCount` | | todo | H | C: time, delay, spc, count, pos, marker. TRS2 today: spc only |
+| `CalcTime` | `Spc.TimeEffDev`, `Acq.TimeEff` | ported | | effective time of each board. Swabian: to test on hardware |
+| `WaitEnd` | `Set.Spc.Wait`, `Spc.WaitEnd`, `Run.WaitEnd` | partial | B, H | SPC, DELAY, TIME done. TIME keeps the period (in C it did not, if the board restarts at each pass). POS comes with `Loop.Cont`: C calculates the goal only once per sweep, so it does not work with RANGE. MARKER in H |
+| `WaitCount` | | todo | later | needs a quick way to read the data often |
 | `CalcArea`, `CalcWidth`, `GetRange` | `Roi.Calc`, `Run.InitRoi` | ported | | Area in counts; Peak, Width in ps; `Fract = 0` → Width = (Last-First)·BinWidth |
 
 | Board | C | C# | Status | Stage | Notes |
 |---|---|---|---|---|---|
-| Swabian | `*Swab` | `SpcSwab` | partial | D | missing: effective time, SplitFile |
+| Swabian | `*Swab` | `SpcSwab` | partial | D | missing: SplitFile. Effective time, DELAY and TIME to test on hardware |
 | Simulators | `*Test` | `SpcSimMulti`, `SpcSimDos` | ported | | `SpcSimMulti` is TEST of TRS, `SpcSimDos` is new |
 | MultiHarp | `*Mharp` | | todo | G, H | `mhlib64.dll` is in the TRS repository. Flow (T3) in H |
 | HydraHarp | `*Hydra` | | todo | G | library similar to MultiHarp. 64-bit DLL needed |
@@ -87,7 +88,7 @@ Status: `todo` · `partial` · `ported` (simulators) · `hw` (tested on hardware
 |---|---|---|---|
 | `InitTrim` | `Trim.Init` | todo | C bug: `numread` grows for every loop value; the "not enough points" check is inside the read loop |
 | `AutoTrim` | `Trim.Auto` | todo | several commented patches for the end of CONT: rewrite cleanly with `Go`, `Stop`, `WaitPos` |
-| `CheckTrimGoal` | `Trim.Check` | todo | `TARGET_AREAWIDTH`: the `else` belongs to the inner `if`, check the intended logic. Counts are divided by the effective time (in TRS2: the set time until `Acq` is there) |
+| `CheckTrimGoal` | `Trim.Check` | todo | `TARGET_AREAWIDTH`: the `else` belongs to the inner `if`, check the intended logic. Counts are divided by the effective time (`Acq.TimeEff`) |
 | `SaveTrim` | `Trim.Save` | todo | |
 | branch `BinaryTrim` (2019) | | decide | binary search, "working on DOS", never merged in `SwabAP` |
 

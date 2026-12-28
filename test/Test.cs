@@ -12,10 +12,12 @@ namespace TRS2 {
         static List<string> loops = [];  // Actual of LOOP1..LOOP5, e.g. "00012"
         static List<double> area = [];   // counts of ROI_01, i.e. first page
         static List<double> pos = [];    // position of STEP1, user units
+        static List<Acq> acq = [];       // start and effective time
         static double posNow;            // last position shown, also after the end of the loop
         static string error = "";        // text of the pop-ups
         static bool aborted;
 
+        static Func<int, int>? slow;     // simulated slow display: ms spent at each loop pass
         static Func<string, string?>? answer;   // answer when the data file exists; null = nobody answers
         static int[] actual = new int[Konst.MAX_LOOP];
         static List<string> wrong = [];
@@ -24,7 +26,7 @@ namespace TRS2 {
         static int Main() {
             Display.LoopUpdated += (i, value) => actual[i] = value;
             Display.StepUpdated += (i, value) => { if (i == 0) posNow = value; };
-            Display.RoiUpdated += (res, zoom) => { loops.Add(string.Concat(actual)); area.Add(res[0].Area); pos.Add(posNow); };
+            Display.RoiUpdated += (res, zoom) => { loops.Add(string.Concat(actual)); area.Add(res[0].Area); pos.Add(posNow); acq.Add(Run.data!.Acq); Thread.Sleep(slow?.Invoke(area.Count - 1) ?? 0); };
             Display.ErrorRequested += text => error += text;
             Display.FileRequested += path => answer?.Invoke(path);
             Display.TextRequested += (text, newline) => { aborted |= text.StartsWith("ABORTED"); if (Verbose) Console.Write(text + (newline ? "\n" : "")); };
@@ -37,6 +39,10 @@ namespace TRS2 {
             Scan("4 Downward loop and Home", Downward, todo: "B");
             Scan("5 Stepper with Loop NONE", LoopNone, todo: "B");
             Scan("6 Error, Abort, restart", Restart);
+            Scan("7 Wait SPC", () => WaitFor("SPC"));
+            Scan("8 Wait DELAY", () => WaitFor("DELAY"));
+            Scan("9 Wait TIME", () => WaitFor("TIME"));
+            Scan("10 Wait TIME, late display", Late);
             Console.WriteLine(numFail == 0 ? "\nOK" : $"\n{numFail} FAILED");
             return numFail;
         }
@@ -133,7 +139,57 @@ namespace TRS2 {
             Check(pos.SequenceEqual([0, 100]), "restart: positions " + string.Join(" ", pos));
         }
 
+        // Each Wait: right effective time and counts with a slow display, also when the attenuator moves, and Abort at once
+        static void WaitFor(string wait) {
+            const double T = 0.1;
+            Set.Spc.Type = "SIM_DOS";
+            Set.Spc.Wait = wait;
+            Set.Spc.TimeMeas = T;
+            Set.Dos[3].Value = 100;
+            Loop(5, 1, 20);
+            slow = i => 40;
+            Measure();
+            CheckTime(T);
+            for (int i = 1; i < area.Count; i++)
+                Check(Math.Abs(area[i] / area[0] * acq[0].TimeEff / acq[i].TimeEff - 1) < 0.02, $"pass {i}: counts {area[i]}, first pass {area[0]}");
+            if (wait == "TIME") CheckPeriod(T);
+            slow = null;
+            Attenuator();
+            CheckTime(T);
+            Loop(5, 1, 3);
+            Set.Step[0].Type = "NONE";
+            Set.Spc.TimeMeas = 10;
+            double t0 = Clock.Now;
+            Measure(abortAfter: 0.5);
+            Check(Clock.Now - t0 < 2.5, $"Abort after 0.5 s, end after {Clock.Now - t0:F1} s");
+        }
+
+        // One pass is much longer than TimeMeas: the next ones catch up, and the photons of the late pass are not lost
+        static void Late() {
+            const double T = 0.1;
+            Set.Spc.Type = "SIM_DOS";
+            Set.Spc.Wait = "TIME";
+            Set.Spc.TimeMeas = T;
+            Loop(5, 1, 20);
+            slow = i => i == 5 ? 350 : 0;
+            Measure();
+            CheckPeriod(T, from: 12);
+            Check(acq.Max(a => a.TimeEff) > 0.3, "the late pass has a normal effective time");
+            Check(Math.Abs(acq.Sum(a => a.TimeEff) - 20 * T) < 0.05, $"total effective time {acq.Sum(a => a.TimeEff):F3} s instead of {20 * T} s");
+        }
+
         // ===== TOOLS =====
+        static void CheckTime(double time) {
+            for (int i = 0; i < acq.Count; i++)
+                Check(Math.Abs(acq[i].TimeEff - time) < 0.02, $"pass {i}: effective time {acq[i].TimeEff:F3} s instead of {time} s");
+        }
+
+        // The histogram of pass i starts at i * time, with no error added at each pass
+        static void CheckPeriod(double time, int from = 1) {
+            for (int i = from; i < acq.Count; i++)
+                Check(Math.Abs(acq[i].Start - acq[0].Start - i * time) < 0.02, $"pass {i}: start at {acq[i].Start - acq[0].Start:F3} s instead of {i * time:F3} s");
+        }
+
         // Loop and stepper numbers from 1, as on the screen
         static void Loop(int number, int first, int last, int delta = 1) {
             var l = Set.Loop[number - 1];
@@ -156,6 +212,7 @@ namespace TRS2 {
             loops = [];
             area = [];
             pos = [];
+            acq = [];
             error = "";
             aborted = false;
             Set.Display.Continue = true;   // skip the Oscilloscope
@@ -189,7 +246,9 @@ namespace TRS2 {
             Set.Store.Fdir = DIR;
             Set.Store.Save = false;
             wrong = [];
-            Console.Write($"{name,-28}");
+            slow = null;
+            answer = null;
+            Console.Write($"{name,-30}");
             try { scan(); }
             catch (Exception ex) { wrong.Add(ex.Message); }
             bool ok = wrong.Count == 0;

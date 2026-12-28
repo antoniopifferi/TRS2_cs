@@ -1,6 +1,6 @@
 # TRS2 strategy
 
-Plan for replacing TRS (ANSI C, LabWindows) with TRS2 (C#). Approved by Antonio on 25 Dec 2026, updated on 27 Dec 2026 (changes 1 and 4 done, change 2 low priority, change 11 added). It replaces the old "Phases" and "Status" of `architecture.md`.
+Plan for replacing TRS (ANSI C, LabWindows) with TRS2 (C#). Approved by Antonio on 25 Dec 2026, updated on 27 Dec 2026 (changes 1 and 4 done, change 2 low priority, change 11 added) and on 28 Dec 2026 (change 12 added). It replaces the old "Phases" and "Status" of `architecture.md`.
 This file says **why, what and in which order**. How things work is in `architecture.md`, what is ported in `port-map.md`, how to write code in `rules.md`.
 
 ## 1. Goal
@@ -46,7 +46,7 @@ Seen by running the real core classes on the simulators: the data/position probl
 |---|---|---|---|
 | 1 | Acquire only when nothing moves | B | **done** (27 Dec 2026), to test on hardware |
 | 2 | One frozen copy of the settings, `P` | not fixed | **low priority** |
-| 3 | A small record for every acquisition, `Acq` | B | to do |
+| 3 | A small record for every acquisition, `Acq` | B | **started**: start and effective time (28 Dec 2026) |
 | 4 | A core without Windows, and the `Test` programme | A | **done** (27 Dec 2026) |
 | 5 | Everything that takes a number is a `Step` | D, F | to do |
 | 6 | A new device = one file + one line | F, G | to do |
@@ -55,6 +55,7 @@ Seen by running the real core classes on the simulators: the data/position probl
 | 9 | Display never slows the measurement | E | to do |
 | 10 | Continuous motion decided in one place | B, H | to do |
 | 11 | Trim | B, hardware in E | **next** |
+| 12 | Who decides the end of a histogram: `Wait` | B, H | **SPC, DELAY, TIME done** (28 Dec 2026), to test on hardware |
 
 The numbers are only names, not the order of work: the order is in section 5. First 1, then 11, then 3: they come before the devices, because everything else rests on them.
 
@@ -104,6 +105,11 @@ Before a measurement, a stepper is moved until the signal in a ROI is right: cou
 Same named steps as TRS, `Init` → `Auto` → `Check` → `Save`, but rewritten cleanly in its own file `src/core/Trim.cs`, with `Go`, `Stop` and `WaitPos` and without cases for single boards. In the kernel it is only one more `Action` flag, before or after Break.
 It comes just after change 1, which it needs (nothing acquired during a move by mistake). Counts per second use the set time at first, and the effective time when `Acq` is there (change 3). Settings, `TrimPage` and the check of the ROI at Init are already there.
 Order: step by step on the area, then continuous motion with stop at the target, then the width, then saving the positions in the `.pos` file. Each one gets its scan in `Test`, with `StepSimAtt` as attenuator and `SpcSimDos`, which averages the attenuation over the acquisition, as needed by the continuous motion. The details are agreed in its own chat.
+
+**12. Who decides the end of a histogram: `Wait`.**
+As `WaitEnd` in TRS: the board (`SPC`), the PC (`DELAY`, `TIME`), a stepper (`POS`), an external device (`MARKER`), the counts (`COUNT`). Table and rules in `architecture.md`.
+Next: `POS` together with change 10, then `MARKER` on Swabian (H).
+TODO for the future: `COUNT`, stop the acquisition when a number of counts is reached. It needs a quick way to read the data often.
 
 ### Not to do
 Dependency injection, interfaces, async/await in the core, threads inside devices, a database, a graphic redesign, general "just in case" options.

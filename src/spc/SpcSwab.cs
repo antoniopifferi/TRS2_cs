@@ -204,6 +204,12 @@ namespace TRS2
             _picoseconds = (Int64)(seconds * 1e12);
         }
 
+        // Measured by the Time Tagger
+        protected override double TimeEffDev()
+        {
+            return (Set.Swab.Meas == "CORR" ? _correlation[0]!.getCaptureDuration() : _histogram[0]!.getCaptureDuration()) * 1e-12;
+        }
+
         protected override void WaitDev()
         {
             _syncMeas?.waitUntilFinished();

@@ -53,7 +53,7 @@ namespace TRS2 {
 
                     int offset = ibd * numDet * numBins + id * numBins;
                     for (int ib = 0; ib < numBins; ib++) {
-                        double value = Konst.TEST_AREA * att * _seconds / area * _dataD[ib];
+                        double value = Konst.TEST_AREA * att * TimeEff / area * _dataD[ib];
                         value *= 1 - Konst.TEST_NOISE + Konst.TEST_NOISE * (2 * Random.Shared.NextDouble() - 1);
                         _staging[offset + ib] = (TypeData)value;
                     }

@@ -3,13 +3,21 @@ using System.Threading;
 using TypeData = System.UInt32; // 4 bytes
 
 namespace TRS2 {
+    // Small record that travels with each histogram
+    public struct Acq {
+        public double Start;     // s, PC clock (see Clock)
+        public double TimeEff;   // s, effective acquisition time
+    }
+
     public sealed class Data
     {
         private readonly TypeData[] ringData;
+        public readonly Acq[] RingAcq;   // one record per slot of the ring
         public readonly TypeData[] Archive;
         public readonly TypeData[] Temp;
 
         public Memory<TypeData> Slice; // current slice of data for plotting, either from the ring buffer or the archive
+        public Acq Acq;                // record of the current slice
 
         public readonly int NumBins; // number of bins for a single detector/histogram
         public readonly int NumPages; // number of detectors/histograms per acquisition
@@ -30,6 +38,7 @@ namespace TRS2 {
             NumSlices = 1;
 
             ringData = new TypeData[NumAcq * NumElem];
+            RingAcq = new Acq[NumAcq];
             Archive = new TypeData[NumSlices * NumElem];
             Temp = new TypeData[NumElem];
         }
@@ -52,6 +61,7 @@ namespace TRS2 {
             while (n >= Produced) { Run.CheckAbort(); Thread.Yield(); } // leave on Abort or SPC error
 
             Ring(n % NumAcq).CopyTo(destination.Span);
+            Acq = RingAcq[n % NumAcq];
             Consumed = n + 1;
             }
         }

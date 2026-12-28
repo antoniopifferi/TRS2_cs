@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Threading;
@@ -11,6 +10,8 @@ namespace TRS2 {
     public class SpcSimDos : Spc {
         private double _seconds;
         private double _trans; // mean transmission of the attenuator during the acquisition
+        private double _sum;   // integral of the transmission (s)
+        private double _start, _last;   // s, start of the acquisition and last sample
         private TypeData[] _staging = [];
         private double[][] _val = []; // values of each Dos row: 1 value (Loop NONE) or one per loop step
 
@@ -42,24 +43,26 @@ namespace TRS2 {
             }
         }
         protected override void CloseDev() { }
-        protected override void StartDev() { }
+        protected override void StartDev() { _sum = 0; _start = _last = Clock.Now; }
+        protected override void RestartDev() { StartDev(); }
         protected override void StopDev() { }
         protected override void SetTimeDev(double seconds) { _seconds = seconds; }
 
         // Photons are collected also while the attenuator moves: the mean is on the transmission, not on the dB. Leaves at once on Stop
         protected override void WaitDev() {
-            long t0 = Stopwatch.GetTimestamp();
-            double sum = 0;
-            int n = 0;
-            do {
-                Thread.Sleep(2);
-                sum += Math.Pow(10, -Run.data!.Att / 10); // Data.Att in dB
-                n++;
-            } while (Running && Stopwatch.GetElapsedTime(t0).TotalSeconds < _seconds);
-            _trans = sum / n;
+            double end = Clock.Now + _seconds;
+            while (Running && Clock.Now < end) { Thread.Sleep(2); PollDev(); }
+        }
+
+        protected override void PollDev() {
+            double now = Clock.Now;
+            _sum += Math.Pow(10, -Run.data!.Att / 10) * (now - _last); // Data.Att in dB
+            _last = now;
         }
 
         protected override void GetDev() {
+            PollDev();
+            _trans = _sum / (_last - _start);
             double binWidth = Set.Spc.BinWidth; // ps
             double rho = Get("Rho"); // cm
             double mua = Get("Mua"); // cm-1
@@ -71,7 +74,7 @@ namespace TRS2 {
             double k = z0 * Math.Pow(3.0 * mus / (4.0 * Math.PI * v), 1.5); // R(rho,t) = k * t^-5/2 * exp(...) [cm-2 ps-1]
             double photons = Get("Power") * 1e-3 * Get("Lambda") * 1e-9 / (Konst.PLANCK * Konst.C_LIGHT); // mW -> photons/s
             double collect = Get("Responsivity") * 1e-2 / Math.PI; // mm2 sr -> cm2, Lambertian radiance R/pi
-            double a = k * photons * collect * _seconds * _trans;
+            double a = k * photons * collect * TimeEff * _trans;
 
             for (int ib = 0; ib < _staging.Length; ib++) {
                 double t = (ib + 0.5) * binWidth;

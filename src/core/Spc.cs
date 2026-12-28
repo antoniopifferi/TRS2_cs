@@ -9,6 +9,13 @@ namespace TRS2 {
         private Task? acquisition;  // producer: its exception is kept and rethrown by CheckError/Stop
         public volatile bool Running;
 
+        const double TIME_FREE = 360000;                  // s (100 h): time given to the board when it does not decide the end of a histogram
+        private readonly SemaphoreSlim next = new(0);     // Next() called by Run
+        private string wait = "SPC";                      // who decides the end of a histogram, see WaitEnd
+        private double time;                              // s, acquisition time asked by Start
+        private double start;                             // s, start of the histogram in progress (Clock)
+        protected double TimeEff;                         // s, effective time of the last histogram, ready before GetDev
+
         protected Spc() { }
 
         public void Init() {
@@ -18,13 +25,20 @@ namespace TRS2 {
         }
 
         // Everything acquired after Start is clean: a running acquisition is stopped first, and Stop discards its histograms
-        public void Start(double seconds) {
+        public void Start(double seconds, string wait) {
             if (Running) Stop();
-            SetTimeDev(seconds);
+            time = seconds;
+            this.wait = wait;
+            while (next.Wait(0)) { }   // forget old calls of Next
+            SetTimeDev(wait == "SPC" ? seconds : TIME_FREE);
             StartDev();
+            start = Clock.Now;
             Running = true;
             acquisition = Task.Factory.StartNew(Acquire, TaskCreationOptions.LongRunning);
         }
+
+        // The histogram in progress ends now and the next one starts (only for the Wait decided by Run)
+        public void Next() { next.Release(); }
 
         public void Stop() {
             Running = false;
@@ -50,18 +64,35 @@ namespace TRS2 {
 
         public void Acquire() {
             while (Running) {
-                WaitDev();
+                WaitEnd();
                 if (!Running) break;
+                TimeEff = wait == "SPC" ? time : Clock.Now - start;
+                if (wait != "SPC") StopDev();   // the board is still running
+                TimeEff = TimeEffDev();
                 GetDev();
                 int n = data.Produced;
                 while (Running && n - data.Consumed >= data.NumAcq)
                     Thread.Yield();
                 if (!Running) break;
+                data.RingAcq[n % data.NumAcq] = new Acq { Start = start, TimeEff = TimeEff };
                 RestartDev();
+                start = Clock.Now;
                 CopyDev(data.Ring(n % data.NumAcq));
                 data.Produced = n + 1;
             }
         }
+
+        // Wait for the end of the histogram
+        private void WaitEnd() {
+            switch (wait) {
+                case "SPC": WaitDev(); break;                                      // clock of the board
+                case "DELAY": Clock.WaitUntil(start + time, Poll); break;          // PC clock, from the real start of the board
+                case "TIME": while (Poll() && !next.Wait(1)) { } break;            // Run decides, and calls Next
+                default: throw new NotSupportedException($"Wait = {wait} not available");
+            }
+        }
+
+        private bool Poll() { PollDev(); return Running; }
 
         protected abstract void InitDev();
         protected abstract void CloseDev();
@@ -73,5 +104,7 @@ namespace TRS2 {
         protected abstract void CopyDev(Span<TypeData> destination);
         protected virtual void ClearDev() { }
         protected virtual void RestartDev() { }
+        protected virtual double TimeEffDev() => TimeEff;   // boards that measure it return their own value (s)
+        protected virtual void PollDev() { }                // called again and again while the PC waits (only for the simulators)
     }
 }

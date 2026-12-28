@@ -58,7 +58,11 @@
                         </ComboBox>
                     </local:ParmRow>
                     <local:ParmRow Header="Wait">
-                        <TextBox Text="{Binding Wait, UpdateSourceTrigger=PropertyChanged}" />
+                        <ComboBox SelectedValue="{Binding Wait, UpdateSourceTrigger=PropertyChanged}" SelectedValuePath="Content">
+                            <ComboBoxItem Content="SPC" />
+                            <ComboBoxItem Content="DELAY" />
+                            <ComboBoxItem Content="TIME" />
+                        </ComboBox>
                     </local:ParmRow>
                     <local:ParmRow Header="TimeMeas">
                         <TextBox Text="{Binding TimeMeas, UpdateSourceTrigger=LostFocus}" />

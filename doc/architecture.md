@@ -23,6 +23,7 @@ Any error is an exception. It leaves `Init` or `Loop`, is caught once in `Run.Me
 
 ## Test programme
 `test/Test.csproj` is a console programme in the same solution. It compiles the files of `src/core`, `src/step` and `src/spc` without WPF, so Windows code in the core gives a compile error there.
+- Scans 7-10 check timing: a PC that is busy with other programs can make them fail now and then.
 - Each scan fills `Set`, calls `Run.Measure`, collects the results from the `Display` events and compares them with the expected ones. It uses simulators, its own settings and a temporary folder. Its error scans add lines to `set/Error.log`.
 - `PASS`, `FAIL`, or `TODO x`: the scan checks a behaviour that comes with stage x. When it passes, delete its `todo` in `Main`.
 - To run it: right-click on `Test` → Debug → Start New Instance, or `dotnet run --project test`.
@@ -51,8 +52,30 @@ Rule: a histogram is acquired entirely after the last movement, except in a loop
 - `Spc.Stop` ends the task, then discards the histograms not yet taken. This is safe only when the task has ended: with the task running, the histogram in progress would arrive after the cleaning. `Spc.Start` stops a running acquisition first, so what comes after it is always clean.
 - `Cont` loops **[planned, H]**: they do not set `StopSpc`. `Start` first, then the steppers start, and the real position goes in `Acq`.
 
-`Acq` **[planned, B]**: one small record per histogram, in a ring parallel to the data. Loop indices, start time, effective time, overflow, position of each stepper.
-Used by the sub-header, by Trim (counts per second) and by continuous scans.
+`Acq`: one small record per histogram, in a ring parallel to the data. `Data.Acq` is the record of the current slice. Today: start (PC clock) and effective time, both in s.
+**[planned, B]** loop indices, overflow, position of each stepper. Used by the sub-header, by Trim (counts per second) and by continuous scans.
+Until the sub-header is there (C), the effective time is not saved in the data file.
+
+## End of a histogram: `Set.Spc.Wait`
+It says who decides that a histogram is finished (C: `WaitEnd`).
+
+| Wait | Who decides | Where | What is exact |
+|---|---|---|---|
+| `SPC` | clock of the board | `WaitDev` of each board | acquisition time |
+| `DELAY` | PC clock, from the real start of the board | `Spc.WaitEnd`, same for all boards | acquisition time |
+| `TIME` | PC clock, one click every `TimeMeas` | `Run.WaitEnd`, which calls `Spc.Next` | period of the loop, display and save included |
+| `POS` **[planned, with `Loop.Cont`]** | the stepper passes a position | `Run.WaitEnd`: `Step.WaitPos`, then `Spc.Next`. New goal for every histogram | position |
+| `MARKER` **[planned, H]** | marker of an external device | `WaitMarkerDev` of each board; Swabian: `TimeDifferences` with `next_channel` | synchronisation with the device |
+| `COUNT` **[planned, later]** | counts reached | needs a quick way to read the data often, without stopping the board | counts |
+
+- `SPC`, `DELAY`, `MARKER`: nothing to do in the kernel, `CopyArchive` waits for the next histogram. `TIME`, `POS`: `Action.WaitEnd`.
+- When the board does not decide, it gets a very long time (100 h) and is stopped by `StopDev` before `GetDev`.
+- `TIME`: the clicks are at t0 + n * `TimeMeas`. A late pass gives a longer histogram and a message, then the next passes catch up: no photons are lost, apart from the restart of the board. TRS instead restarts its clock with the board, so the period grows with display and save.
+- `TIME`: t0 is set again when `Spc` restarts after a move, Break or Trim, so `TimeMeas` never includes them.
+- `TIME` needs `Spc` running through the passes: with a `Stop` in every pass, each histogram loses the time of display and save.
+- Oscilloscope: `SPC` if it is selected, otherwise `DELAY`. `Spc.Start(time, wait)` takes the mode, so Trim can use its own.
+- Effective time: the nominal one for `SPC`, the PC clock for the others. A board that measures it returns its own value in `TimeEffDev` (Swabian).
+- `Clock.WaitUntil`: `Sleep` can be about 15 ms late in Windows, so the last 30 ms are waited without it.
 
 ## Step (stepper / actuator)
 Abstract `Step` + one subclass per device (`StepMicro`, `StepSimAtt`). The base class has the logic, subclasses only the device I/O (`...Dev` methods).
@@ -91,7 +114,7 @@ Why no threads in `Step`: an earlier version ran each move in a `Task` with a `C
 
 ## Spc (acquisition)
 Abstract `Spc` + devices (`SpcSwab`, `SpcSimMulti`, `SpcSimDos`). The base class has the task and the ring, subclasses only the device I/O (`...Dev` methods).
-Order in the task: `WaitDev` → `GetDev` → `RestartDev` → `CopyDev`. The restart comes before the copy, to keep the dead time short.
+Order in the task: `WaitEnd` → (`StopDev`, if the board did not decide the end) → `TimeEffDev` → `GetDev` → `RestartDev` → `CopyDev`. The restart comes before the copy, to keep the dead time short.
 Simulators have `Sim` in the name (rules in `rules.md`). `SpcSimDos` simulates a realistic measurement from `DosPage`, with one detector. `SpcSimMulti` is simpler and has many detectors and boards.
 `Data.Att` (dB) is the attenuation, set by `StepSimAtt` from its position. `SpcSimDos` applies its mean over the acquisition, so the counts are right also if the attenuator moves meanwhile; `SpcSimMulti` applies the value at the end of the acquisition.
 No `static` variables in `Spc`, `Step` or `Data`: a second sensor must be possible later.
