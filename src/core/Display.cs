@@ -11,6 +11,8 @@ namespace TRS2 {
         internal static event Action<RoiResult[], int>? RoiUpdated;
         internal static event Action<string>? ErrorRequested;
         internal static event Func<string, string?>? FileRequested;
+        internal static event Func<string, string, string?>? PosRequested;
+        internal static event Func<string, bool>? YesRequested;
 
         public readonly record struct RoiResult(long Area, uint Max, double Peak, double Width);
 
@@ -32,6 +34,12 @@ namespace TRS2 {
         // The data file already exists: returns the same path (overwrite), a new path, or null (do not save).
         // Without a GUI the answer is null, so a file is never overwritten by accident
         public static string? AskFile(string path) => FileRequested?.Invoke(path);
+
+        // Name of the position file to write, starting from the one suggested in path. Null = do not save, also without a GUI
+        public static string? AskPos(string title, string path) => PosRequested?.Invoke(title, path);
+
+        // Question with answer yes or no. Without a GUI the answer is no
+        public static bool AskYes(string text) => YesRequested?.Invoke(text) ?? false;
 
         public static void Step(int i, double value) => StepUpdated?.Invoke(i, value);
         public static void Trim(int i, int value) => TrimUpdated?.Invoke(i, value);

@@ -11,6 +11,7 @@ namespace TRS2
         public static volatile bool Abort;     // set by the GUI, checked by the worker
         private static Spc? spc;
         private static Step?[] step = new Step?[Konst.MAX_STEP];
+        private static Trim?[] trim = new Trim?[Konst.MAX_TRIM];
         private static int stepPos;            // stepper that ends the histograms with Wait = POS
         private static double click;           // s (Clock), end of the present pass with Wait = TIME
         private static double begin;           // s (Clock), start of the histogram of the present pass
@@ -21,6 +22,7 @@ namespace TRS2
             public static bool[] Step = new bool[Konst.MAX_STEP];      // which stepper moves
             public static bool[] StartCont = new bool[Konst.MAX_STEP]; // a continuous movement starts, just after Spc
             public static bool[] WaitCont = new bool[Konst.MAX_STEP];  // a continuous movement must be finished at the end of this pass
+            public static bool[] Trim = new bool[Konst.MAX_TRIM];      // which Trim works, before or after the Break
             public static bool StartSpc;
             public static bool StopSpc;
             public static bool WaitEnd;                                // Run decides the end of the histogram
@@ -40,6 +42,7 @@ namespace TRS2
             catch (AbortError) { Display.Text("ABORTED by user"); }
             catch (Exception ex) { err = ex; Display.Text("ERROR: " + ex.Message); }
             finally { Close(); }
+            SaveTrim();
             if (err != null) Err.Show(err); else Thread.Sleep(1000);
         }
 
@@ -64,6 +67,7 @@ namespace TRS2
             Display.Init();
             LoopGet(0);     // the Oscilloscope works on the first point, not on the Actual left by the last run
             InitStep();
+            InitTrim();
         }
 
         private static void Loop() {
@@ -75,7 +79,9 @@ namespace TRS2
                 LoopGet(loop);
                 DecideAction(loop);
                 if (Action.MoveStep) MoveStep();         // Spc is always stopped here
+                AutoTrim("BEFORE");
                 if (Action.Oscill) Oscill();
+                AutoTrim("AFTER");
                 if (Action.StartSpc) StartSpc();
                 StartCont();
                 if (Action.WaitEnd) WaitEnd(loop);
@@ -134,17 +140,25 @@ namespace TRS2
             }
         }
 
-        // A Trim in use must have a ROI that can be computed, otherwise it would drive the stepper blindly
+        // A Trim in use must have a ROI that can be computed, otherwise it would drive the stepper blindly.
+        // During a Trim nothing else can move, and its stepper cannot also be driven by a loop with Cont
         private static void CheckTrim() {
             for (int i = 0; i < Konst.MAX_TRIM; i++) {
                 var t = Set.Trim[i];
                 if (t.Step < 0) continue;
-                if (t.Roi < 0 || t.Roi >= Konst.MAX_ROI || !roi[t.Roi].Valid)
-                    throw new InvalidOperationException($"Trim {i + 1}: ROI {t.Roi + 1} cannot be computed (check its Page and range, {data!.NumPages} pages available)");
+                if (Set.Step[t.Step].Type == "NONE") throw new InvalidOperationException($"Trim {i + 1}: STEP{t.Step + 1} is NONE");
+                if (IsCont(Set.Step[t.Step].Loop)) throw new InvalidOperationException($"Trim {i + 1}: STEP{t.Step + 1} is on a loop with Cont");
+                foreach (var s in Set.Step)
+                    if (s.Type != "NONE" && s.Loop >= 0 && Set.Loop[s.Loop].Cont == "RANGE" && t.Loop >= s.Loop)
+                        throw new InvalidOperationException($"Trim {i + 1}: it would start while STEP{s.Number} is moving (RANGE). Use a slower loop");
+                if (t.Prompt && t.Loop < 0) throw new InvalidOperationException($"Trim {i + 1}: Prompt needs a Loop, its values are the labels of the .pos file");
+                foreach (int r in Trim.ReadRoi(i))
+                    if (r >= Konst.MAX_ROI || (r >= 0 && !roi[r].Valid))
+                        throw new InvalidOperationException($"Trim {i + 1}: ROI {r + 1} cannot be computed (check its Page and range, {data!.NumPages} pages available)");
             }
         }
 
-        private static void CalcRoi() {
+        public static void CalcRoi() {
             var s = data!.Slice.Span;
             foreach (var r in roi) if (r.Show) r.Calc(s);
         }
@@ -167,6 +181,25 @@ namespace TRS2
                     "NONE" => null
                 };
                 step[iS]?.Init();
+            }
+        }
+
+        private static void InitTrim() {
+            for (int it = 0; it < Konst.MAX_TRIM; it++)
+                trim[it] = Set.Trim[it].Step >= 0 && spc != null ? new Trim(it, step[Set.Trim[it].Step]!, spc) : null;
+        }
+
+        private static void AutoTrim(string onBreak) {
+            for (int it = 0; it < Konst.MAX_TRIM; it++)
+                if (Action.Trim[it] && Set.Trim[it].OnBreak == onBreak) trim[it]!.Auto();
+        }
+
+        // The positions found are saved also after an Abort or an error, if the user wants
+        private static void SaveTrim() {
+            for (int it = 0; it < Konst.MAX_TRIM; it++) {
+                try { trim[it]?.Save(); }
+                catch (Exception ex) { Err.Show(ex); }
+                trim[it] = null;
             }
         }
 
@@ -280,6 +313,7 @@ namespace TRS2
             Action.DisplayRoi = true;
             Action.DisplayPlot = true;
             Action.Save = Set.Store.Save;
+            for (int it = 0; it < Konst.MAX_TRIM; it++) Action.Trim[it] = Trims(it, pass);
             Action.MoveStep = false;
             for (int iS = 0; iS < Konst.MAX_STEP; iS++) {
                 Action.Step[iS] = Moves(iS, pass);
@@ -311,8 +345,14 @@ namespace TRS2
             return NewLoop(iL, pass) && (pass == 0 || Set.Loop[iL].Num > 1);   // with only one point it does not move again
         }
 
-        // Something in this pass disturbs the measurement: Spc must be stopped before. Add here whatever else makes trash (Break, Trim)
-        private static bool Disturb(int pass) => Enumerable.Range(0, Konst.MAX_STEP).Any(iS => Moves(iS, pass));
+        // This Trim works at each step of its loop, if its file does not exclude it. With Loop NONE all the loops are faster: only once, at the first pass
+        private static bool Trims(int it, int pass) {
+            int iL = Set.Trim[it].Loop;
+            return trim[it] != null && NewLoop(iL, pass) && trim[it]!.Works(iL < 0 ? 0 : pass / NumInner(iL) % Set.Loop[iL].Num);
+        }
+
+        // Something in this pass disturbs the measurement: Spc must be stopped before. Add here whatever else makes trash (Break)
+        private static bool Disturb(int pass) => Enumerable.Range(0, Konst.MAX_STEP).Any(iS => Moves(iS, pass)) || Enumerable.Range(0, Konst.MAX_TRIM).Any(it => Trims(it, pass));
 
         // Start the moving steppers; each is waited at once, except MULTI steppers that are waited together at the end
         private static void MoveStep() {

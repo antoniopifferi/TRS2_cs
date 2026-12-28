@@ -6,7 +6,7 @@ Status: `todo` · `partial` · `ported` (simulators) · `hw` (tested on hardware
 ## Main flow
 | C | C# | Status | Stage | Notes |
 |---|---|---|---|---|
-| `Measure`, `KernelGen` | `Run.Measure` | partial | B | acquisition stopped during moves, see `architecture.md`. Break, Trim, Invert missing |
+| `Measure`, `KernelGen` | `Run.Measure` | partial | B | acquisition stopped during moves, see `architecture.md`. Break, Invert missing |
 | `CompleteParmS` | `Set`, then `P` | partial | low | frozen copy `P` missing (change 2, low priority) |
 | `SetLoopActual` | `Run.LoopGet` | partial | B | LOOP5 inner, LOOP1 outer. `Invert` missing |
 | `CalcLoopIndex` | `Run.SetAcq`, `Acq.Loop` | ported | | loop numbers for the sub-header |
@@ -29,7 +29,7 @@ Status: `todo` · `partial` · `ported` (simulators) · `hw` (tested on hardware
 | `MoveStep`, `WaitStep` | `Action.MoveStep`, `Action.Step` | ported | |
 | `SpcTime`, `SpcReset`, `SpcStop`, `SpcOut`, `WaitEnd` | `Action.StartSpc`, `Action.StopSpc`, `Action.WaitEnd`, `Action.CopyArchive` | ported | |
 | `Break` | | todo | B |
-| `Trim` | | todo | B |
+| `Trim` | `Action.Trim`, `Run.AutoTrim` | ported | |
 | `DataSave` | `Action.Save` | partial | C |
 | `DisplayPlot`, `DisplayRoi` | `Action.DisplayPlot`, `Action.CalcRoi`, `Action.DisplayRoi` | ported | |
 | `StartCont`, `WaitCont` | `Action.StartCont`, `Action.WaitCont` | ported | |
@@ -86,10 +86,10 @@ Status: `todo` · `partial` · `ported` (simulators) · `hw` (tested on hardware
 ## Trim (B, change 11; hardware in E)
 | C | C# | Status | Notes |
 |---|---|---|---|
-| `InitTrim` | `Trim.Init` | todo | C bug: `numread` grows for every loop value; the "not enough points" check is inside the read loop |
-| `AutoTrim` | `Trim.Auto` | todo | several commented patches for the end of CONT: rewrite cleanly with `Go`, `Stop`, `WaitPos` |
-| `CheckTrimGoal` | `Trim.Check` | todo | `TARGET_AREAWIDTH`: the `else` belongs to the inner `if`, check the intended logic. Counts are divided by the effective time (`Acq.TimeEff`) |
-| `SaveTrim` | `Trim.Save` | todo | |
+| `InitTrim` | `Trim.ReadRoi` | ported | `.TRM` file, same format as in C, where only 0 is no Trim (here also -1). C bug: `numread` grows for every loop value; the "not enough points" check is inside the read loop |
+| `AutoTrim` | `Trim.Auto` | ported | only `CONT` and `LIGHT` (the other types have no code in C). After a success the stepper stays where it is, otherwise it goes to the best point (C: only with `POS`). In C the Swabian is missing from `is_any_SPC`, so its counts add up over the trials: do not compare with TRS on Swabian |
+| `CheckTrimGoal` | `Trim.Check` | ported | only `AREA` and `WIDTH`. `Sign` decides the success (C: the direction of the movement did). Counts are divided by the effective time (`Acq.TimeEff`). C `TARGET_AREAWIDTH` is replaced by `MIN_AREA` |
+| `SaveTrim` | `Trim.Save` | ported | the name suggested is the one of the data file (C: the `.pos` file of the stepper is overwritten). The copy of an existing file is always made. Loop values missing in the old file are added |
 | branch `BinaryTrim` (2019) | | decide | binary search, "working on DOS", never merged in `SwabAP` |
 
 ## Data and display

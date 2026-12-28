@@ -64,9 +64,6 @@
                                 <ComboBox SelectedValue="{Binding Type, UpdateSourceTrigger=PropertyChanged}" SelectedValuePath="Content">
                                     <ComboBoxItem Content="CONT" />
                                     <ComboBoxItem Content="LIGHT" />
-                                    <ComboBoxItem Content="EXACT" />
-                                    <ComboBoxItem Content="ONLY_FIRST" />
-                                    <ComboBoxItem Content="ONLY_SECOND" />
                                 </ComboBox>
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
@@ -77,6 +74,7 @@
                             <DataTemplate>
                                 <ComboBox SelectedValue="{Binding Wait, UpdateSourceTrigger=PropertyChanged}" SelectedValuePath="Content">
                                     <ComboBoxItem Content="SPC" />
+                                    <ComboBoxItem Content="DELAY" />
                                     <ComboBoxItem Content="TIME" />
                                     <ComboBoxItem Content="POS" />
                                 </ComboBox>
@@ -89,18 +87,15 @@
                             <DataTemplate>
                                 <ComboBox SelectedValue="{Binding Target, UpdateSourceTrigger=PropertyChanged}" SelectedValuePath="Content">
                                     <ComboBoxItem Content="AREA" />
-                                    <ComboBoxItem Content="STDEV" />
                                     <ComboBoxItem Content="WIDTH" />
-                                    <ComboBoxItem Content="AREAWID" />
-                                    <ComboBoxItem Content="MAX_BO" />
                                 </ComboBox>
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
 
-                    <DataGridTextColumn Header="Low (cps)" Binding="{Binding LowCps, UpdateSourceTrigger=PropertyChanged}" Width="85" />
-                    <DataGridTextColumn Header="Goal (cps)" Binding="{Binding GoalCps, UpdateSourceTrigger=PropertyChanged}" Width="90" />
-                    <DataGridTextColumn Header="High (cps)" Binding="{Binding HighCps, UpdateSourceTrigger=PropertyChanged}" Width="90" />
+                    <DataGridTextColumn Header="Low (cps, ps)" Binding="{Binding LowCps, UpdateSourceTrigger=LostFocus}" Width="85" />
+                    <DataGridTextColumn Header="Goal (cps, ps)" Binding="{Binding GoalCps, UpdateSourceTrigger=LostFocus}" Width="90" />
+                    <DataGridTextColumn Header="High (cps, ps)" Binding="{Binding HighCps, UpdateSourceTrigger=LostFocus}" Width="90" />
 
                     <DataGridTemplateColumn Header="Sign" Width="85">
                         <DataGridTemplateColumn.CellTemplate>
@@ -154,7 +149,6 @@
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
 
-                    <DataGridTextColumn Header="Fraction" Binding="{Binding Fraction, UpdateSourceTrigger=LostFocus}" Width="80" />
                     <DataGridTextColumn Header="Time" Binding="{Binding Time, UpdateSourceTrigger=LostFocus}" Width="75" />
                     <DataGridTextColumn Header="Delta" Binding="{Binding Delta, UpdateSourceTrigger=LostFocus}" Width="75" />
                     <DataGridTextColumn Header="Num" Binding="{Binding Num, UpdateSourceTrigger=PropertyChanged}" Width="65" />

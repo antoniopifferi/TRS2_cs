@@ -20,7 +20,7 @@ Any error is an exception. It leaves `Init` or `Loop`, is caught once in `Run.Me
 - `Err.Check(ret, device, message)` for vendor DLLs that return a code. `DevError` carries device, function and code.
 - `AbortError` is the same path without pop-up.
 - In `Close` each action is independent (`Safe`): a failure does not stop the others.
-- Pop-ups and questions go through `Display`: `Error(text)` and `AskFile(path)`. The windows are opened in `App.xaml.cs`, on the GUI thread, and the worker waits for the answer. Without a GUI `AskFile` returns null (do not save).
+- Pop-ups and questions go through `Display`: `Error(text)`, `AskFile(path)`, `AskPos(title, path)` and `AskYes(text)`. The windows are opened in `App.xaml.cs`, on the GUI thread, and the worker waits for the answer. Without a GUI `AskFile` returns null (do not save).
 
 ## Test programme
 `test/Test.csproj` is a console programme in the same solution. It compiles the files of `src/core`, `src/step` and `src/spc` without WPF, so Windows code in the core gives a compile error there.
@@ -49,7 +49,7 @@ Rule: a histogram is acquired entirely after the last movement, except in a loop
 - Whatever disturbs the measurement (move, Break, Trim) finds `Spc` stopped. The kernel starts it again just before taking data.
 - `DecideAction(pass)` decides everything from the pass number, before doing anything: `StartSpc` looks at this pass, `StopSpc` at the next one. So `Spc` is stopped at the end of a pass, never at the beginning. `Disturb(pass)` lists what disturbs: a new source of trash adds one term there.
 - No loop with `Cont`: `Spc` starts and stops at every pass. At least one loop with `Cont`: it starts at the first pass, stops at the last one, and in between stops only for something that disturbs, also when an outer loop advances.
-- Fixed order in a pass: move, and wait for all the steppers → Trim before Break **[planned, B]** → Break (Oscilloscope) → Trim after Break **[planned, B]** → `StartSpc` → `StartCont` → `WaitEnd` → take the histogram → `StopSpc` → ROI, display, save → `WaitCont`.
+- Fixed order in a pass: move, and wait for all the steppers → Trim before Break → Break (Oscilloscope) **[planned, B]** → Trim after Break → `StartSpc` → `StartCont` → `WaitEnd` → take the histogram → `StopSpc` → ROI, display, save → `WaitCont`.
 - After the last pass the steppers go Home. After an error or an Abort they only stop where they are.
 - `Spc.Stop` ends the task, then discards the histograms not yet taken. This is safe only when the task has ended: with the task running, the histogram in progress would arrive after the cleaning. `Spc.Start` stops a running acquisition first, so what comes after it is always clean.
 
@@ -114,7 +114,7 @@ No `Task` to move: the controller is already asynchronous, so starting a move ju
 | `WaitPos(pos)` | poll every 20 ms until the position has **passed** `pos` in the move direction, or stalled (no change for max(2/`FreqActual`, 0.5 s): message on Display). Leaves with an error on `Run.Abort`; `Close` then stops the motor | `WaitPos` |
 | `Wait()` | `WaitPos(Goal)` | `WaitStep` |
 | `Move(goal)` | `Go(goal); Wait();` | `MoveStep(Wait=TRUE)` |
-| `Stop()` | send stop, `Dir = 0`, then `Tell()` (the motor decelerates) | `StopStep` |
+| `Stop()` | send stop, `Dir = 0`, then `Tell()` until the position does not change (the motor decelerates) | `StopStep` |
 | `Tell()` | real position from the device, cached in public `Pos` and shown on the Display page | `TellPos` |
 | `SetVel(freq)` | set speed; set per motion (CONT, Trim), restore `Freq` afterwards | `SetVel` |
 | `Estimate(t)` | position from time: trapezoid profile (`FreqMin`, `FreqDelta`, `FreqActual`) from the last real `(t0, p0)` | new, planned (E) |
@@ -127,7 +127,7 @@ Stepper `Mode`: `SINGLE` steppers move and wait one at a time; `MULTI` steppers 
 Usage patterns:
 - Multi-step: `Go` for all steppers, then `WaitPos` for all.
 - Continuous: `SetVel; spc start; Go(stop); WaitPos(intermediate)...; WaitPos(stop)` (same order as C).
-- Trim CONT: `Go(far); loop { wait time/spc/pos; measure; if (success) { Stop(); break; } }; Tell(); Move(best)`.
+- Trim CONT: `spc.Start; GoCont(far, time); loop { wait; take; if (success) Stop(); }; spc.Stop; if (!success) { Wait(); Move(best); }`.
 - Run.Step: `Init; Move(goal); [Oscill]; [Move(home)]; Close`.
 
 Slow position readout (up to ~50 ms) **[planned, E]**: use `Estimate(t)` for real-time decisions. Real readings are timestamped at the midpoint between request and reply and reset `(t0, p0)`.
@@ -149,6 +149,35 @@ Order in the task: `WaitEnd` → (`StopDev`, if the board did not decide the end
 Simulators have `Sim` in the name (rules in `rules.md`). Files in `repo` (e.g. `Abdomen.Mua`): a missing wavelength is interpolated linearly, outside the file there is an error. `SpcSimDos` simulates a realistic measurement from `DosPage`, with one detector. `SpcSimMulti` is simpler and has many detectors and boards.
 `Data.Att` is the list of the simulated attenuators (dB, summed): each `StepSimAtt` adds its own. The simulated `Spc` reads it from its task at any time, so it follows the movement. `SpcSimDos` applies the mean transmission over the acquisition; `SpcSimMulti` the value at the end of the acquisition.
 No `static` variables in `Spc`, `Step` or `Data`: a second sensor must be possible later.
+
+## Trim
+`Trim` (`src/core/Trim.cs`) moves one stepper until the value of one ROI passes `Goal`: `AREA` in counts/s (effective time) or `WIDTH` in ps. It works with any `Step` and any `Spc`.
+It works at each step of its `Loop`, after the steppers have moved, before or after the Break (`OnBreak`). With `Loop` NONE: only once, at the first pass. It starts from where the stepper is.
+
+1. **First histogram, without moving.** If the goal is already reached, nothing moves.
+2. **Scan**, at most `Num` trials of `Delta` (user units), fewer at `MinHw`, `MaxHw`.
+   - `LIGHT`: move, wait, acquire for `Time`, check.
+   - `CONT`: one movement at a speed of `Delta` / `Time`. As in a loop with `RANGE`, `Spc` starts once and takes one histogram after the other (`GoCont`, same `Wait`), and the position of each one is `PosMean`. The motor stops as soon as the goal is reached.
+3. **End.** Goal reached: the stepper stays where it is, no step back. Not reached: it goes to the best point, without messages. It is a normal result, and with an impossible goal it finds the maximum or the minimum. The best is chosen among all the points, so the trend can go up and down.
+
+| Scan | Goes | Success | Best |
+|---|---|---|---|
+| `UP`, `DOWN` | towards +Delta, -Delta | `Sign` HIGHER: value > Goal. LOWER: value < Goal | highest or lowest |
+| `MIDDLE` | first back by Num * Delta / 2, then up | same | same |
+| `RANGE` | value between Low and High: it does not move. Below Goal: up. Above: down | value on the other side of Goal, `Sign` not used | nearest to Goal |
+
+- `RANGE` assumes that the signal grows towards +Delta. If it falls (e.g. attenuation in dB), use a negative `Delta`.
+- `CONT`: the value is the mean over an interval, and the motor stops after it, so it ends about one interval beyond the goal. A smaller `Delta` is more precise.
+- `Wait` in `LIGHT`, and in the first histogram: `SPC`, or `DELAY` for all the others.
+- `Status` shows ROI values, position and trial during the Trim, `Display` shows the plot. Until the plot is refreshed separately (stage E), a refresh slower than `Time` delays the stop of the motor.
+- `WIDTH`: a point with fewer than `MIN_AREA` counts in the ROI (constant in `Trim.cs`) is ignored, because its width is falsely small. If all are ignored, the stepper goes back to the start. It replaces `AREAWIDTH` of TRS.
+- Errors at Init: ROI not valid, stepper NONE, stepper on a loop with `Cont`, Trim on a loop that advances while another stepper is in `RANGE`.
+- `FileName`: file `trm/FileName.TRM` with a ROI for each value of the loop of the Trim, instead of `Roi`. Two columns: loop value, ROI number as on the screen (from 1). 0 or -1 = no Trim at that value: the stepper does not move and `Spc` is not stopped. Every loop value must be in the file, in any order; other values are ignored. Read and checked at Init (`Trim.ReadRoi`).
+- `Prompt`: after the measurement, also after an Abort or an error, it asks where to save the positions found (`Trim.Save`).
+  - The name suggested is the one of the data file, in `pos/`, with `_TRIMn` added if more than one Trim has `Prompt`. Cancel = not saved. To use the file, write its name in the Step page.
+  - The new file starts from the `.pos` file of the stepper, if there is one: the rows of the loop values where the Trim worked get the new position, the others stay. Without file: only the values found. Labels = values of the loop of the Trim, so a Loop is needed. If an outer loop repeats the Trim, the last position is saved.
+  - Then it asks whether Home becomes 0 (C: `SET HOME TO ZERO`): all the positions are shifted. Asked only if the row of Home is in the file and is not already 0.
+  - If the file chosen exists, its old version is kept with an `x` before the name (C: button `SAVE & COPY`).
 
 ## Data file
 `Store`, as in TRS: header of 764 bytes, then for each loop pass and each page a sub-header of 204 bytes and the histogram (`uint`, 4 bytes per bin). Packed, no padding.
@@ -191,5 +220,5 @@ Three layers, one job each:
 
 `Roi.Calc(slice)`: one pass for Area (total counts, no background), Max (counts), Peak (ps, `bin * BinWidth`); then Width (ps) between the two crossings of `Fract * Max` around the peak, linearly interpolated (Fract 0.5 = FWHM). `Fract = 0`: Width = `(Last - First) * BinWidth`.
 Cost: a few µs per ROI, so results are recomputed each loop, never cached across loops. `CalcRoi` runs in `Loop` (`Action.CalcRoi`) and in `Oscill`; `Display.Roi` via `Action.DisplayRoi`.
-Trim calls `roi[i].Calc` for its own ROI only and does not display. `Run.CheckTrim()` (Measure only) stops at Init if a Trim in use (`Step >= 0`) points to a ROI that is not `Valid`. `Trim.Roi` defaults to 0 (ROI_01).
+Trim calls `roi[i].Calc` for its own ROI; the others only with `Status`. `Run.CheckTrim()` (Measure only) stops at Init if a Trim in use (`Step >= 0`) points to a ROI that is not `Valid`. `Trim.Roi` defaults to 0 (ROI_01).
 Results live only in `Run.roi` and in the Display rows: never in `Set`, never saved.

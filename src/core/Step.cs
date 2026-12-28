@@ -4,7 +4,6 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Collections.Generic;
 using System.IO;
-using System.Globalization;
 
 namespace TRS2 {
     // Stepper base class. The controller moves by itself, so Go() just sends the command.
@@ -32,6 +31,7 @@ namespace TRS2 {
         // Constants
         static readonly string POS_DIR = Path.Combine(Konst.ROOT, "pos");
         const string POS_EXT = ".pos";
+        public static string PosPath(string name) => Path.Combine(POS_DIR, name + POS_EXT);
         const int POLL_MS = 20;         // polling interval in WaitPos
         const double STALL_MIN = 0.5;   // s, minimum time without movement before WaitPos gives up
         const double CORRECT = 0.3;     // part of the error corrected by each reading, so that the jitter of the readings is averaged
@@ -64,12 +64,14 @@ namespace TRS2 {
 
         // Start the movement and return immediately (C: MoveStep with Wait=FALSE)
         public void Go(long goal) {
-            Goal = Math.Clamp(goal, Set.Step[iS].MinHw, Set.Step[iS].MaxHw);
+            Goal = Clamp(goal);
             Dir = Math.Sign(Goal - Pos);
             from = Pos;
             if (Dir != 0) MoveDev(Goal);
             fix = new(Pos, Clock.Now);
         }
+
+        public long Clamp(long goal) => Math.Clamp(goal, Set.Step[iS].MinHw, Set.Step[iS].MaxHw);
 
         // Wait until the position has passed pos in the direction of movement, or the motor stalls (C: WaitPos)
         public void WaitPos(long pos) {
@@ -95,11 +97,18 @@ namespace TRS2 {
         // Time without movement (s) after which the motor is considered stalled
         private double TimeStall() => Math.Max(2 / Math.Max(FreqActual, 1), STALL_MIN);
 
+        // Stop, and return when the motor is at rest: it can need some time to slow down
         public void Stop() {
             EndFollow();
             StopDev();
             Dir = 0;
-            ShowPos(Tell());
+            long last;
+            do {
+                last = Tell();
+                Run.CheckAbort();
+                Thread.Sleep(POLL_MS);
+            } while (Tell() != last);
+            ShowPos(Pos);
         }
 
         public void Close() {
@@ -193,10 +202,14 @@ namespace TRS2 {
         // Position of the actual pass, i.e. the beginning of the interval for a continuous movement
         public int CalcGoal() => _start[Set.Loop[Set.Step[iS].Loop].Actual];
 
-        // Start a continuous movement that lasts time (s), and return immediately: to the end of the interval (CONT) or of the range (RANGE)
+        // Continuous movement on the loop of the stepper: to the end of the interval (CONT) or of the range (RANGE)
         public void GoCont(double time) {
             var l = Set.Loop[Set.Step[iS].Loop];
-            long goal = l.Cont == "RANGE" ? _stop[^1] : _stop[l.Actual];
+            GoCont(l.Cont == "RANGE" ? _stop[^1] : _stop[l.Actual], time);
+        }
+
+        // Start a continuous movement that lasts time (s), and return immediately
+        public void GoCont(long goal, double time) {
             if (goal != Pos) SetVel((goal - Pos) / time);
             Go(goal);
             if (Dir == 0) return;
@@ -235,18 +248,16 @@ namespace TRS2 {
             }
             else
             {
-                string pathPos = Path.Combine(POS_DIR, s.FileName + POS_EXT);
+                string pathPos = PosPath(s.FileName);
                 if (!File.Exists(pathPos)) throw new FileNotFoundException("Error Loading File Position", pathPos);
                 List<(double x, double y)> start = [], stop = [];
                 double? home = null;
                 int end = l.Val(Next(l.Num - 1));
                 double min = Math.Min(l.First, end), max = Math.Max(l.First, end);
-                foreach (string row in File.ReadLines(pathPos))
+                foreach (double[] row in Table.ReadPos(pathPos))
                 {
-                    string[] fields = row.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
-                    if (fields.Length < 2) continue;
-                    double label = Read(fields[0]), pos = Read(fields[1]) * s.Factor;
-                    if (fields.Length > 2) stop.Add((label, Read(fields[2]) * s.Factor));
+                    double label = row[0], pos = row[1] * s.Factor;
+                    if (row.Length > 2) stop.Add((label, row[2] * s.Factor));
                     if (label == l.Home) home ??= pos;
                     if (label == 0 && (min > 0 || max < 0)) continue;   // 0 in a list of e.g. wavelengths is only the Home position: not a point to interpolate
                     start.Add((label, pos));
@@ -260,9 +271,6 @@ namespace TRS2 {
                     _stop[il] = Round(Table.Interp(stop, l.Val(il)) ?? Table.Interp(start, l.Val(Next(il))) ?? throw Outside(Next(il)));
                 }
 
-                double Read(string field) =>
-                    double.TryParse(field, NumberStyles.Float, CultureInfo.InvariantCulture, out double value) ? value
-                    : throw new InvalidDataException($"Invalid number in {pathPos}: {field}");
                 int Round(double pos) => (int)Math.Round(pos, MidpointRounding.AwayFromZero);
                 InvalidDataException Outside(int il) => new($"{l.Val(il)} is outside the points of {pathPos} (label 0 is only for Home, if 0 is not in the loop)");
             }

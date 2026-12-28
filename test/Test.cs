@@ -20,8 +20,14 @@ namespace TRS2 {
 
         static List<double> errAtt = [];  // error of each point of a continuous scan, dB
         static List<double> errPos = [];  // error of the position in Acq, user units (dB)
+        static int slowPlot;             // ms spent at each plot
         static Func<int, int>? slow;     // simulated slow display: ms spent at each loop pass
         static Func<string, string?>? answer;   // answer when the data file exists; null = nobody answers
+        static List<(double pos, long area)> trimRoi = [];   // ROI_01 and position shown during a Trim (Status on)
+        static int numPlot;              // plots shown
+        static List<string> asked = [];  // names suggested for the .pos files, "home" for the question on Home
+        static Func<string, string?>? answerPos;
+        static bool answerHome;
         static int[] actual = new int[Konst.MAX_LOOP];
         static List<string> wrong = [];
         static int numFail;
@@ -29,9 +35,12 @@ namespace TRS2 {
         static int Main() {
             Display.LoopUpdated += (i, value) => actual[i] = value;
             Display.StepUpdated += (i, value) => { if (i == 0) posNow = value; };
-            Display.RoiUpdated += (res, zoom) => { loops.Add(string.Concat(actual)); area.Add(res[0].Area); pos.Add(posNow); acq.Add(Run.data!.Acq); Thread.Sleep(slow?.Invoke(area.Count - 1) ?? 0); };
+            Display.Updated += data => { numPlot++; if (slowPlot > 0) Thread.Sleep(slowPlot); };
+            Display.RoiUpdated += (res, zoom) => { if (InTrim()) { trimRoi.Add((posNow, res[0].Area)); return; } loops.Add(string.Concat(actual)); area.Add(res[0].Area); pos.Add(posNow); acq.Add(Run.data!.Acq); Thread.Sleep(slow?.Invoke(area.Count - 1) ?? 0); };
             Display.ErrorRequested += text => error += text;
             Display.FileRequested += path => answer?.Invoke(path);
+            Display.PosRequested += (title, path) => { asked.Add(Path.GetFileName(path)); return answerPos?.Invoke(path); };
+            Display.YesRequested += text => { asked.Add("home"); return answerHome; };
             Display.TextRequested += (text, newline) => { aborted |= text.StartsWith("ABORTED"); if (Verbose) Console.Write(text + (newline ? "\n" : "")); };
             if (Directory.Exists(DIR)) Directory.Delete(DIR, true);
             Directory.CreateDirectory(DIR);
@@ -61,6 +70,17 @@ namespace TRS2 {
             Scan("17 Settings beside it", Settings);
             Scan("18 Position file", PosFile);
             Scan("19 Dos file, interpolated", DosFile);
+            foreach (string wait in new[] { "SPC", "DELAY" }) Scan($"20 Trim LIGHT {wait}", () => TrimRange("LIGHT", wait));
+            foreach (string wait in new[] { "SPC", "DELAY", "TIME", "POS" }) Scan($"20 Trim CONT {wait}", () => TrimRange("CONT", wait));
+            foreach (string type in new[] { "LIGHT", "CONT" }) {
+                Scan($"21 Trim {type}, Sign and best", () => TrimSign(type));
+                Scan($"22 Trim {type}, width", () => TrimWidth(type));
+                Scan($"22 Trim {type}, few counts", () => TrimLowCounts(type));
+            }
+            Scan("23 Trim, Display and Status", TrimShow);
+            Scan("24 Trim, Abort and errors", TrimErrors);
+            Scan("25 Trim, .TRM file", TrimFile);
+            Scan("26 Trim, Prompt", TrimPrompt);
             Console.WriteLine(numFail == 0 ? "\nOK" : $"\n{numFail} FAILED");
             return numFail;
         }
@@ -457,7 +477,309 @@ namespace TRS2 {
             }
         }
 
+        // RANGE from above and from below: it stops at 10 dB, just after the goal, and the data that follow are measured there.
+        // The signal falls with the position (dB): Delta is negative. LOOP5 has 3 points: Trim at each one, the second time it does not move
+        static void TrimRange(string type, string wait) {
+            double full = Full(0.1) / 0.1;
+            Set.Spc.Wait = wait == "POS" ? "SPC" : wait;
+            Trim(type, wait, "RANGE", delta: -0.5, num: 50);
+            Set.Trim[0].GoalCps = full / 10;
+            Set.Trim[0].LowCps = full / 14;
+            Set.Trim[0].HighCps = full / 7;
+            Loop(5, 1, 3);
+            Stepper(loop: 1, factor: 100, freq: 5000);
+            foreach (int first in new[] { 0, 20 }) {
+                Loop(1, first, first);
+                Measure();
+                Check(area.Count == 3, $"{area.Count} points instead of 3");
+                double over = first == 0 ? pos[0] - 10 : 10 - pos[0];
+                Console.Write($"from {first} dB: {pos[0]:F2}  ");
+                Check(over > -0.05 && over < (type == "LIGHT" ? 0.55 : 1.1), $"from {first} dB: stopped at {pos[0]:F2} dB");
+                for (int i = 0; i < area.Count; i++) {
+                    double att = -10 * Math.Log10(area[i] / acq[i].TimeEff / full);
+                    Check(Math.Abs(att - pos[i]) < 0.1 && pos[i] == pos[0], $"from {first} dB, point {i}: position {pos[i]:F2}, measured {att:F2} dB");
+                }
+            }
+        }
+
+        // UP, DOWN and MIDDLE, HIGHER and LOWER, with a goal that can or cannot be reached: in this case to the best point, also at the limit of the stepper
+        static void TrimSign(string type) {
+            double full = Full(0.1) / 0.1;
+            Loop(1, 10, 10);
+            Stepper(loop: 1, factor: 100, freq: 5000);
+            Trim(type, "SPC", "", delta: 1, num: 6);
+            (string scan, string sign, double goal, double min, double max)[] cases = [
+                ("DOWN", "HIGHER", full / Math.Pow(10, 0.75), 6, 7.5),    // goal at 7.5 dB
+                ("UP", "LOWER", full / Math.Pow(10, 1.25), 12.5, 14),
+                ("DOWN", "HIGHER", 1e12, 4, 5),                           // never: the best is at the end of the scan
+                ("UP", "HIGHER", 1e12, 10, 11),                           // never: the best is at the beginning
+                ("MIDDLE", "LOWER", 0, 12, 13),
+                ("MIDDLE", "HIGHER", 1e12, 7, 8),
+                ("UP", "HIGHER", 1, 10, 10)];                             // already reached: it does not move
+            foreach (var c in cases) {
+                (Set.Trim[0].Scan, Set.Trim[0].Sign, Set.Trim[0].GoalCps) = (c.scan, c.sign, c.goal);
+                Measure();
+                Check(pos[0] >= c.min - 0.02 && pos[0] <= c.max + 0.02, $"{c.scan} {c.sign} {c.goal:G3}: stopped at {pos[0]:F2} dB instead of {c.min}..{c.max}");
+            }
+            Set.Step[0].MaxHw = 1250;
+            (Set.Trim[0].Scan, Set.Trim[0].Sign, Set.Trim[0].GoalCps) = ("UP", "LOWER", 0);
+            Measure();
+            Check(pos[0] > 12 && pos[0] <= 12.5, $"limit at 12.5 dB: stopped at {pos[0]:F2} dB");
+        }
+
+        // The width of the pulse has a minimum at 7: LOWER with an impossible goal finds it. The trend is not monotonous
+        static void TrimWidth(string type) {
+            Stepper(loop: 0, factor: 100, freq: 5000);
+            Run.Abort = false;
+            foreach (var (scan, goal, min, max) in new[] { ("UP", 0.0, 6.4, 7.6), ("UP", 160.0, 3.9, 5.1) }) {   // width 160 at position 4
+                Run.data = new Data();
+                Run.roi = [new Roi { Page = 0, First = 0, Last = Set.Spc.NumBins - 1, Fract = 0.5, Valid = true }];
+                Roi.NumBins = Set.Spc.NumBins;
+                Roi.BinWidth = Set.Spc.BinWidth;
+                var step = new StepSimAtt(0);
+                var spc = new SpcPulse();
+                step.Init();
+                spc.Init();
+                Trim(type, "TIME", scan, delta: 1, num: 12);
+                (Set.Trim[0].Target, Set.Trim[0].Sign, Set.Trim[0].GoalCps) = ("WIDTH", "LOWER", goal);
+                new Trim(0, step, spc).Auto();
+                Console.Write($"goal {goal} ps: {step.User(step.Pos):F2}  ");
+                Check(step.User(step.Pos) >= min && step.User(step.Pos) <= max, $"goal {goal} ps: stopped at {step.User(step.Pos):F2} instead of {min}..{max}");
+                spc.Close();
+                step.Close();
+            }
+        }
+
+        // The signal falls until it disappears: the points with fewer than 1000 counts are ignored, although their width is the smallest
+        static void TrimLowCounts(string type) {
+            Full(0.05);
+            Stepper(loop: 0, factor: 100, freq: 50000);
+            foreach (string scan in new[] { "UP", "RANGE" })
+                foreach (double power in scan == "UP" ? new[] { 0.001, 1e-6 } : new[] { 0.001 }) {   // 1e-6: never enough counts
+                    Set.Dos[3].Value = power;
+                    Trim(type, "SPC", scan, delta: 5, num: 10);
+                    (Set.Trim[0].Target, Set.Trim[0].Sign, Set.Trim[0].GoalCps, Set.Trim[0].Status) = ("WIDTH", "LOWER", scan == "UP" ? 0 : 1, true);
+                    if (scan == "RANGE") Set.Trim[0].Delta = -5;     // width above Goal: it goes towards -Delta, i.e. up in dB
+                    Measure();
+                    string name = $"{scan}, power {power}";
+                    Check(trimRoi.Count == 11, $"{name}: {trimRoi.Count} points instead of 11");
+                    if (power < 1e-5) Check(pos[0] == 0, $"{name}: stopped at {pos[0]} instead of the start");
+                    else Check(trimRoi.MinBy(r => Math.Abs(r.pos - pos[0])).area > 900, $"{name}: stopped at {pos[0]}, " + string.Join(" ", trimRoi));
+                }
+        }
+
+        // Pulse whose FWHM (ps) is 100 + 20 * |x - 7|, with x = position of the StepSimAtt
+        class SpcPulse : Spc {
+            private double seconds, last;
+            private double[] sum = [];
+            private uint[] hist = [];
+            protected override void InitDev() { sum = new double[Set.Spc.NumBins]; hist = new uint[Set.Spc.NumBins]; }
+            protected override void StartDev() { Array.Clear(sum); last = Clock.Now; }
+            protected override void RestartDev() => StartDev();
+            protected override void StopDev() { }
+            protected override void CloseDev() { }
+            protected override void SetTimeDev(double seconds) => this.seconds = seconds;
+            protected override void WaitDev() { double end = Clock.Now + seconds; while (Running && Clock.Now < end) { Thread.Sleep(2); PollDev(); } }
+            protected override void PollDev() {
+                double now = Clock.Now, sigma = (100 + 20 * Math.Abs(Run.data!.Att.Sum(a => a()) - 7)) / 2.355 / Set.Spc.BinWidth;
+                if (now - last < 0.002) return;
+                for (int i = 0; i < sum.Length; i++) { double u = (i - sum.Length / 2) / sigma; sum[i] += (now - last) * 1e6 / sigma * Math.Exp(-u * u / 2); }
+                last = now;
+            }
+            protected override void GetDev() { for (int i = 0; i < sum.Length; i++) hist[i] = (uint)sum[i]; }
+            protected override void CopyDev(Span<uint> destination) => hist.CopyTo(destination);
+        }
+
+        // Trim at each step of LOOP4, before a loop with CONT, on a stepper without loop. Display and Status are independent
+        static void TrimShow() {
+            double full = Full(0.05) / 0.05;
+            Loop(4, 1, 2);
+            Loop(5, 1, 3);
+            Set.Loop[4].Cont = "CONT";
+            Stepper(loop: 0, factor: 100, freq: 5000);
+            foreach (string type in new[] { "LIGHT", "CONT" })
+                foreach (bool plot in new[] { false, true })
+                    foreach (bool status in new[] { false, true }) {
+                        Trim(type, "SPC", "UP", delta: 0.5, num: 8);
+                        Set.Trim[0].Loop = 3;
+                        (Set.Trim[0].Sign, Set.Trim[0].GoalCps) = ("LOWER", full / Math.Pow(10, 0.22));   // goal at 2.2 dB, the second time already reached
+                        Set.Trim[0].Display = plot;
+                        Set.Trim[0].Status = status;
+                        slowPlot = plot ? 40 : 0;   // less than Time: a slower one delays the stop of the motor, see architecture.md
+                        Measure();
+                        slowPlot = 0;
+                        string name = $"{type}, Display {plot}, Status {status}";
+                        Check(area.Count == 6 && loops[3] == "00010", $"{name}: {area.Count} points");
+                        Check(plot ? numPlot > 6 : numPlot == 6, $"{name}: {numPlot} plots");
+                        Check(status ? trimRoi.Count > 5 : trimRoi.Count == 0, $"{name}: {trimRoi.Count} ROI updates");
+                        Check(pos[0] > 2.2 && pos[0] < 3.3, $"{name}: stopped at {pos[0]:F2} dB");
+                        Check(pos.All(p => p == pos[0]), $"{name}: moved during the measurement: " + string.Join(" ", pos));
+                    }
+        }
+
+        // Abort during a Trim stops the motor; wrong combinations stop at Init; a stalled motor is an error
+        static void TrimErrors() {
+            Full(0.1);
+            Loop(1, 0, 0);
+            Stepper(loop: 1, factor: 1, freq: 1000);
+            foreach (string type in new[] { "LIGHT", "CONT" }) {
+                Trim(type, "SPC", "UP", delta: 1, num: 1000);
+                Set.Trim[0].GoalCps = 1e12;
+                Measure(abortAfter: 1);
+                Check(area.Count == 0, $"{type}: {area.Count} points after an Abort");
+            }
+            StepSimAtt.SpeedError = -1;
+            Set.Trim[0].Delta = 10;
+            Measure(errorExpected: true);
+            Check(error.Contains("stalled"), "no error for a stalled stepper");
+            StepSimAtt.SpeedError = 0;
+            Set.Loop[0].Cont = "CONT";
+            Measure(errorExpected: true);
+            Check(error.Contains("Cont"), "no error for the stepper of a loop with Cont");
+            Set.Loop[0].Cont = "NONE";
+            Set.Step[0].Type = "NONE";
+            Measure(errorExpected: true);
+            Check(error.Contains("STEP1 is NONE"), "no error for a Trim without stepper");
+            Stepper(loop: 1, factor: 1, freq: 1000);
+            Stepper(loop: 4, factor: 1, freq: 1000, number: 2);
+            Loop(4, 0, 4);
+            Set.Loop[3].Cont = "RANGE";
+            Set.Trim[0].Loop = 4;
+            Measure(errorExpected: true);
+            Check(error.Contains("STEP2 is moving"), "no error for a Trim during a RANGE");
+        }
+
+        // ROI chosen by the file: 2 = a part of the curve, 4 = all of it. 0 and -1 = no Trim: the stepper and also Spc are left alone (loop with CONT)
+        static void TrimFile() {
+            const double T = 0.1;
+            string path = Path.Combine(Konst.ROOT, "trm", "_Test.TRM");
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            void Write(params string[] rows) => File.WriteAllLines(path, rows);
+            try {
+                Set.RoiMode = "MANUAL";
+                foreach (var r in Set.Roi) r.Page = 0;
+                Set.Roi[1].Last = 40;
+                Full(T);
+                double part = Run.roi[1].Area / T, all = Run.roi[3].Area / T, goal = part / 10;
+                Stepper(loop: 0, factor: 100, freq: 5000);
+                Trim("LIGHT", "SPC", "UP", delta: 0.5, num: 100);
+                (Set.Trim[0].Loop, Set.Trim[0].Sign, Set.Trim[0].GoalCps, Set.Trim[0].FileName, Set.Trim[0].Roi) = (4, "LOWER", goal, "_Test", 31);
+                Set.Loop[4].Cont = "CONT";
+                Write("630\t4", "600\t2", "", "610\t0", "620\t-1", "640\t2", "999\t40");   // any order, other values are not used
+                Loop(4, 1, 2);
+                Loop(5, 600, 640, 10);
+                Measure();
+                double pos2 = 10, pos4 = 10 * Math.Log10(all / goal);
+                Check(pos4 > pos2 + 1, $"the two ROIs are too similar: {pos4:F1} dB");
+                Check(pos.Count == 10 && pos[0] > pos2 - 0.1 && pos[0] < pos2 + 0.6, "ROI_02: positions " + string.Join(" ", pos));
+                Check(pos[1] == pos[0] && pos[2] == pos[0], "Trim with ROI 0 or -1: positions " + string.Join(" ", pos));
+                Check(pos[3] > pos4 - 0.1 && pos[3] < pos4 + 0.6, $"ROI_04: position {pos[3]} instead of {pos4:F1}");
+                Check(pos[4] == pos[3], "goal already reached: positions " + string.Join(" ", pos));
+                for (int i = 1; i < 10; i++) {
+                    double gap = acq[i].Start - acq[i - 1].Start - T;
+                    Check(i % 5 is 1 or 2 ? gap < 0.025 : gap > 0.05, $"pass {i}: gap {gap * 1000:F0} ms");
+                }
+                Set.Loop[4].Cont = "NONE";
+                Loop(4, 1, 1);
+                Loop(5, 640, 600, 10);   // downward
+                Measure();
+                Check(pos[1] > pos4 - 0.1 && pos[0] < pos2 + 0.6, "downward: positions " + string.Join(" ", pos));
+                Expect("605 is missing", () => Loop(5, 600, 610, 5));
+                Expect("ROI 40", () => Loop(5, 999, 999));
+                Expect("Invalid row", () => Write("999\tA"));
+                Expect("needs a Loop", () => Set.Trim[0].Loop = -1);
+                Set.Trim[0].Loop = 4;
+                Expect("not found", () => Set.Trim[0].FileName = "_None");
+            }
+            finally { File.Delete(path); }
+
+            void Expect(string text, Action change) {
+                change();
+                Measure(errorExpected: true);
+                Check(error.Contains(text), $"no error '{text}'");
+            }
+        }
+
+        // Positions found by the Trim, saved in a .pos file that starts from the one of the stepper, and used again by the next measurement
+        static void TrimPrompt() {
+            string dir = Path.Combine(Konst.ROOT, "pos"), old = Path.Combine(dir, "_Test.pos"), data = Path.Combine(dir, "_Data0000.pos");
+            Directory.CreateDirectory(dir);
+            string Rows(string path) => string.Join(" | ", Table.ReadPos(path).Select(r => string.Join(" ", r.Select(v => v.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)))));
+            try {
+                double full = Full(0.05) / 0.05;
+                Set.Store.Prefix = "_Data";
+                File.WriteAllText(old, "0\t1\r\n520\t9\r\n500\t3\t4\r\n510\t4\r\n530\t8\t9\r\n");
+                Loop(5, 500, 520, 10);
+                Set.Loop[4].Home = 0;
+                Stepper(loop: 5, factor: 100, freq: 5000);
+                Set.Step[0].FileName = "_Test";
+                Trim("LIGHT", "SPC", "UP", delta: 1, num: 100);
+                (Set.Trim[0].Loop, Set.Trim[0].Sign, Set.Trim[0].GoalCps, Set.Trim[0].Prompt) = (4, "LOWER", full / Math.Pow(10, 0.65), true);   // goal at 6.5 dB
+                string before = File.ReadAllText(old);
+
+                Measure();   // Cancel
+                Check(asked.SequenceEqual(["_Data0000.pos"]) && !File.Exists(data), "cancel: asked " + string.Join(", ", asked));
+
+                answerPos = path => path;   // the name suggested: 500 and 510 go to 7, 520 stays at 9. The end of the interval moves too
+                Measure();
+                Check(pos.SequenceEqual([7, 7, 9]), "positions " + string.Join(" ", pos));
+                Check(asked.SequenceEqual(["_Data0000.pos", "home"]), "asked " + string.Join(", ", asked));
+                Check(Rows(data) == "0 1 | 500 7 8 | 510 7 | 520 9 | 530 8 9", "file: " + Rows(data));
+                Check(File.ReadAllText(old) == before, "the old file is changed");
+
+                Set.Trim[0].Step = -1;   // the new file gives the same positions without Trim
+                Set.Step[0].FileName = "_Data0000";
+                Measure();
+                Check(pos.SequenceEqual([7, 7, 9]) && asked.Count == 0, "with the new file: positions " + string.Join(" ", pos));
+
+                Set.Trim[0].Step = 0;   // on the old file: its previous version is kept. Home becomes 0
+                Set.Step[0].FileName = "_Test";
+                answerPos = path => old;
+                answerHome = true;
+                Measure();
+                Check(Rows(old) == "0 0 | 500 6 7 | 510 6 | 520 8 | 530 7 8", "Home at zero: " + Rows(old));
+                Check(File.ReadAllText(Path.Combine(dir, "x_Test.pos")) == before, "no copy of the old file");
+
+                Set.Step[0].FileName = "";   // stepper without file, on another loop, and only the values not excluded by the .TRM file
+                Set.Step[0].Loop = -1;
+                answerPos = path => path;
+                Directory.CreateDirectory(Path.Combine(Konst.ROOT, "trm"));
+                File.WriteAllText(Path.Combine(Konst.ROOT, "trm", "_Test.TRM"), "500\t1\r\n510\t-1\r\n520\t1\r\n");
+                Set.Trim[0].FileName = "_Test";
+                Measure();
+                Check(Rows(data) == "500 7 | 520 7" && asked.Count == 1, "without file: " + Rows(data));
+                Set.Trim[0].FileName = "";
+
+                Set.Trim[1] = new(2) { Step = 0, Loop = 4, Type = "LIGHT", Scan = "UP", Sign = "HIGHER", GoalCps = 1, Time = 0.05, Prompt = true };
+                answerPos = null;
+                Measure();
+                Check(asked.SequenceEqual(["_Data0000_TRIM1.pos", "_Data0000_TRIM2.pos"]), "two Trims: asked " + string.Join(", ", asked));
+                Set.Trim[1].Step = -1;
+
+                answerPos = path => path;   // Abort: the positions already found are not lost
+                Set.Spc.TimeMeas = 1;
+                Measure(abortAfter: 2);
+                Check(Rows(data).StartsWith("500 7") && !Rows(data).Contains("520"), "Abort: " + Rows(data));
+                Set.Trim[0].Loop = -1;
+                Measure(errorExpected: true);
+                Check(error.Contains("Prompt needs a Loop") && asked.Count == 0, "no error for Prompt without Loop");
+            }
+            finally {
+                foreach (string f in Directory.GetFiles(dir, "*_Test.pos").Concat(Directory.GetFiles(dir, "*_Data0000*.pos")).Append(Path.Combine(Konst.ROOT, "trm", "_Test.TRM"))) File.Delete(f);
+            }
+        }
+
         // ===== TOOLS =====
+        // Trim 1 on STEP1 and ROI_01, once at the first pass (Loop NONE)
+        static void Trim(string type, string wait, string scan, double delta, int num) {
+            var t = Set.Trim[0];
+            (t.Type, t.Wait, t.Scan, t.Delta, t.Num) = (type, wait, scan, delta, num);
+            (t.Step, t.Roi, t.Loop, t.Time) = (0, 0, -1, 0.05);
+        }
+
+        // The record of the histogram has no loop yet: it is not data
+        static bool InTrim() => Set.Trim[0].Step >= 0 && Run.data!.Acq.Loop == null;
+
         // Counts of the simulator without attenuation
         static double Full(double time) {
             Set.Spc.Type = "SIM_DOS";
@@ -518,6 +840,9 @@ namespace TRS2 {
             area = [];
             pos = [];
             acq = [];
+            trimRoi = [];
+            asked = [];
+            numPlot = 0;
             error = "";
             aborted = false;
             Set.Display.Continue = true;   // skip the Oscilloscope
@@ -555,6 +880,8 @@ namespace TRS2 {
             wrong = [];
             slow = null;
             answer = null;
+            answerPos = null;
+            answerHome = false;
             errAtt = [];
             errPos = [];
             StepSimAtt.Latency = 0;

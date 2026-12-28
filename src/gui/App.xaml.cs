@@ -1,4 +1,5 @@
 using Microsoft.VisualBasic;
+using Microsoft.Win32;
 using System;
 using System.IO;
 using System.Windows;
@@ -10,9 +11,20 @@ namespace TRS2 {
             // Pop-ups asked by the core: opened on the GUI thread, the worker waits for the answer
             Display.ErrorRequested += text => Dispatcher.Invoke(() => MessageBox.Show(text, "TRS2 ERROR", MessageBoxButton.OK, MessageBoxImage.Error));
             Display.FileRequested += path => Dispatcher.Invoke(() => AskFile(path));
+            Display.PosRequested += (title, path) => Dispatcher.Invoke(() => AskPos(title, path));
+            Display.YesRequested += text => Dispatcher.Invoke(() => MessageBox.Show(text, "TRS2", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes);
             // Safety net for errors outside Run (e.g. GUI events): show and log them instead of closing TRS2
             DispatcherUnhandledException += (s, e) => { Err.Show(e.Exception); e.Handled = true; };
             AppDomain.CurrentDomain.UnhandledException += (s, e) => Err.Log((Exception)e.ExceptionObject);
+        }
+
+        // Windows itself asks before overwriting. Null = Cancel
+        private static string? AskPos(string title, string path) {
+            SaveFileDialog dialog = new() {
+                Title = title, InitialDirectory = Path.GetDirectoryName(path), FileName = Path.GetFileName(path),
+                Filter = "Position files (*.pos)|*.pos", DefaultExt = ".pos", AddExtension = true, OverwritePrompt = true
+            };
+            return dialog.ShowDialog() == true ? dialog.FileName : null;
         }
 
         // Ask until the file is free or the user accepts to overwrite; null = go on without saving

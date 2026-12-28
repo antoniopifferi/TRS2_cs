@@ -180,24 +180,23 @@ namespace TRS2 {
             public int Number { get; }
             public int Step { get; set; } = -1;
             public int Loop { get; set; } = -1;
-            public string Type { get; set; } = "CONT";
-            public string Wait { get; set; } = "SPC";
-            public string Target { get; set; } = "AREA";
-            public int LowCps { get; set; }
-            public int GoalCps { get; set; }
-            public int HighCps { get; set; }
-            public string Sign { get; set; } = "HIGHER";
-            public int Roi { get; set; } = 0;    // ROI_01: a Trim always needs a ROI
-            public double Fraction { get; set; }
-            public double Time { get; set; }
-            public double Delta { get; set; }
-            public int Num { get; set; }
+            public string Type { get; set; } = "CONT";      // CONT: continuous movement | LIGHT: step by step
+            public string Wait { get; set; } = "SPC";       // SPC | DELAY | TIME | POS, the last two only for CONT
+            public string Target { get; set; } = "AREA";    // AREA | WIDTH
+            public double LowCps { get; set; }              // Low and High: accepted without moving (only RANGE). Counts/s for AREA, ps for WIDTH
+            public double GoalCps { get; set; }
+            public double HighCps { get; set; }
+            public string Sign { get; set; } = "HIGHER";    // success when the value is HIGHER or LOWER than Goal (not used by RANGE)
+            public int Roi { get; set; } = 0;               // ROI_01: a Trim always needs a ROI. Not used if there is a FileName
+            public double Time { get; set; }     // s, for each trial
+            public double Delta { get; set; }    // user units, for each trial
+            public int Num { get; set; }         // maximum number of trials
             public string Scan { get; set; } = "RANGE";
             public string OnBreak { get; set; } = "BEFORE";
-            public bool Display { get; set; }
-            public bool Status { get; set; }
-            public bool Prompt { get; set; }
-            public string FileName { get; set; } = string.Empty;
+            public bool Display { get; set; }    // show the plot during the Trim
+            public bool Status { get; set; }     // show ROI values, position and trial during the Trim
+            public bool Prompt { get; set; }     // after the measurement ask to save the positions found in a .pos file
+            public string FileName { get; set; } = string.Empty;   // trm\FileName.TRM: a ROI for each loop value, see Trim.ReadRoi
         }
 
         private static T[] CreateArray<T>(int length, Func<int, T> factory) {
