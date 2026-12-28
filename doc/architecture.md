@@ -45,12 +45,29 @@ With `Invert`, the file still follows the measurement order, and the sub-header 
 
 ## Acquisition and movement
 Rule: a histogram is acquired entirely after the last movement, except in a loop with `Cont`.
-- Whatever disturbs the measurement (move, Break, Trim) finds `Spc` stopped and leaves it stopped. The kernel starts it again just before taking data, if `Spc.Running` is false.
-- `Action.StopSpc`, in `DecideAction`, lists everything that disturbs. A new source of trash adds one term there.
-- Fixed order in a pass: `Stop` if something disturbs → move, and wait for all the steppers → Trim before Break **[planned, B]** → Break (Oscilloscope) → Trim after Break **[planned, B]** → `Start` if stopped → take the histogram → ROI, display, save.
-- If nothing disturbs, `Spc` runs freely through the passes, without dead time.
+- Whatever disturbs the measurement (move, Break, Trim) finds `Spc` stopped. The kernel starts it again just before taking data.
+- `DecideAction(pass)` decides everything from the pass number, before doing anything: `StartSpc` looks at this pass, `StopSpc` at the next one. So `Spc` is stopped at the end of a pass, never at the beginning. `Disturb(pass)` lists what disturbs: a new source of trash adds one term there.
+- No loop with `Cont`: `Spc` starts and stops at every pass. At least one loop with `Cont`: it starts at the first pass, stops at the last one, and in between stops only for something that disturbs, also when an outer loop advances.
+- Fixed order in a pass: move, and wait for all the steppers → Trim before Break **[planned, B]** → Break (Oscilloscope) → Trim after Break **[planned, B]** → `StartSpc` → `StartCont` → `WaitEnd` → take the histogram → `StopSpc` → ROI, display, save → `WaitCont`.
+- After the last pass the steppers go Home. After an error or an Abort they only stop where they are.
 - `Spc.Stop` ends the task, then discards the histograms not yet taken. This is safe only when the task has ended: with the task running, the histogram in progress would arrive after the cleaning. `Spc.Start` stops a running acquisition first, so what comes after it is always clean.
-- `Cont` loops **[planned, H]**: they do not set `StopSpc`. `Start` first, then the steppers start, and the real position goes in `Acq`.
+
+`Loop.Cont`:
+
+| Cont | `Spc` | Steppers of the loop | Num |
+|---|---|---|---|
+| `NONE` | starts and stops at each pass, if no other loop has `Cont` | move and wait before the acquisition | points |
+| `CONT` | runs as long as nothing disturbs | one slow movement for each interval, waited at its end. The last one goes from Last to Last + Delta (as `CONT_STEP` in C) | points |
+| `RANGE` | runs as long as nothing disturbs | one slow movement from First to Last | intervals = points - 1 |
+
+- `CONT` is useful also without a stepper: a time series without gaps.
+- Speed = distance / (`TimeMeas` * passes). If a movement starts late, it is faster (at most 2 times), so the delay does not grow. The way back to First is at `Freq`, and it disturbs.
+- `RANGE` with `TIME` is the most regular scan. With `SPC` and `DELAY` the dead time of the board is not in the speed, so the motor is slightly ahead.
+- In `CONT` the motor rests during display, save and the reading of the position. With a stepper that answers in 50 ms and `TimeMeas` = 200 ms this is almost half of the pass: use `RANGE`.
+- With `SPC` and `DELAY` the board does not wait for the kernel: if a pass takes longer than `TimeMeas`, the histograms no longer match their interval in `CONT`. Use `TIME`.
+- More loops can have `Cont`: XY scan with X on LOOP5 in `RANGE`, and Y on LOOP4 in `NONE`, `CONT` or `RANGE`. X stops `Spc` when it goes back. For Y in `RANGE` the time of the way back of X is estimated from `Freq`, without acceleration; with Y in `CONT` X and Y are in step again at each line.
+- Position file: label, position, and optionally the end of the interval. A continuous movement needs also the point after the last pass (`CONT`: Last + Delta), or the end of the interval.
+- Not done yet: real position in `Acq`, `Wait` = `POS`, `Invert`.
 
 `Acq`: one small record per histogram, in a ring parallel to the data. `Data.Acq` is the record of the current slice. Today: start (PC clock) and effective time, both in s.
 **[planned, B]** loop indices, overflow, position of each stepper. Used by the sub-header, by Trim (counts per second) and by continuous scans.
@@ -72,7 +89,7 @@ It says who decides that a histogram is finished (C: `WaitEnd`).
 - When the board does not decide, it gets a very long time (100 h) and is stopped by `StopDev` before `GetDev`.
 - `TIME`: the clicks are at t0 + n * `TimeMeas`. A late pass gives a longer histogram and a message, then the next passes catch up: no photons are lost, apart from the restart of the board. TRS instead restarts its clock with the board, so the period grows with display and save.
 - `TIME`: t0 is set again when `Spc` restarts after a move, Break or Trim, so `TimeMeas` never includes them.
-- `TIME` needs `Spc` running through the passes: with a `Stop` in every pass, each histogram loses the time of display and save.
+- `TIME` keeps the period only in a loop with `CONT` or `RANGE`. With `NONE` the clock restarts at each pass, so display and save are added.
 - Oscilloscope: `SPC` if it is selected, otherwise `DELAY`. `Spc.Start(time, wait)` takes the mode, so Trim can use its own.
 - Effective time: the nominal one for `SPC`, the PC clock for the others. A board that measures it returns its own value in `TimeEffDev` (Swabian).
 - `Clock.WaitUntil`: `Sleep` can be about 15 ms late in Windows, so the last 30 ms are waited without it.
@@ -98,7 +115,7 @@ No `Task` inside `Step`: the controller is already asynchronous, so starting a m
 Public fields: `Pos` (last real position, hardware steps), `Goal`, `Dir` (+1, -1, 0 = not moving), `FreqActual`.
 `Go` computes `Dir` from the cached `Pos`; if `Dir == 0` nothing is sent and `WaitPos` returns at once.
 The position is shown on the Display page only at the end of `WaitPos` and in `Stop`, not at every poll.
-Stepper `Mode`: `SINGLE` and `CONT` move and wait one at a time; `MULTI` steppers are started together and waited afterwards (C: `Mode != STEP_MULTI`). **[planned, B]** `CONT` disappears from `Mode`: continuous motion is decided only by `Loop.Cont` (NONE, STEP, RANGE). The motion itself (`StartCont`/`WaitCont`) comes in H.
+Stepper `Mode`: `SINGLE` steppers move and wait one at a time; `MULTI` steppers are started together and waited afterwards (C: `Mode != STEP_MULTI`). Continuous motion is decided only by `Loop.Cont`.
 
 Usage patterns:
 - Multi-step: `Go` for all steppers, then `WaitPos` for all.
@@ -116,7 +133,7 @@ Why no threads in `Step`: an earlier version ran each move in a `Task` with a `C
 Abstract `Spc` + devices (`SpcSwab`, `SpcSimMulti`, `SpcSimDos`). The base class has the task and the ring, subclasses only the device I/O (`...Dev` methods).
 Order in the task: `WaitEnd` → (`StopDev`, if the board did not decide the end) → `TimeEffDev` → `GetDev` → `RestartDev` → `CopyDev`. The restart comes before the copy, to keep the dead time short.
 Simulators have `Sim` in the name (rules in `rules.md`). `SpcSimDos` simulates a realistic measurement from `DosPage`, with one detector. `SpcSimMulti` is simpler and has many detectors and boards.
-`Data.Att` (dB) is the attenuation, set by `StepSimAtt` from its position. `SpcSimDos` applies its mean over the acquisition, so the counts are right also if the attenuator moves meanwhile; `SpcSimMulti` applies the value at the end of the acquisition.
+`Data.Att` is the list of the simulated attenuators (dB, summed): each `StepSimAtt` adds its own. The simulated `Spc` reads it from its task at any time, so it follows the movement. `SpcSimDos` applies the mean transmission over the acquisition; `SpcSimMulti` the value at the end of the acquisition.
 No `static` variables in `Spc`, `Step` or `Data`: a second sensor must be possible later.
 
 ## Data file **[planned, C]**

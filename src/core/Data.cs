@@ -1,4 +1,6 @@
 ﻿using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using TypeData = System.UInt32; // 4 bytes
 
@@ -28,7 +30,8 @@ namespace TRS2 {
         public volatile int Produced; // histograms written by the acquisition task
         public volatile int Consumed; // histograms taken by the measurement
 
-        public volatile float Att; // attenuation (dB, positive = fewer counts): set by a Step (worker thread), read by a Spc (acquisition task); 0 at every new Data
+        public readonly List<Func<double>> Att = [];  // simulated attenuators (dB, positive = fewer counts): added by StepSimAtt, read by the simulated Spc
+        public double Trans() => Math.Pow(10, -Att.Sum(att => att()) / 10);   // transmission of all of them now
 
         public Data() {
             NumBins = Set.Spc.NumBins;

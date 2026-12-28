@@ -60,7 +60,6 @@
                                           SelectedValuePath="Content">
                                     <ComboBoxItem Content="SINGLE" />
                                     <ComboBoxItem Content="MULTI" />
-                                    <ComboBoxItem Content="CONT" />
                                 </ComboBox>
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>

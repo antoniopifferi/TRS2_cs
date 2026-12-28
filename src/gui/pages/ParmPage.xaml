@@ -27,7 +27,17 @@
                         <DataGridTextColumn Header="File break" Binding="{Binding FileBreak, UpdateSourceTrigger=PropertyChanged}" Width="105" />
                         <DataGridCheckBoxColumn Header="Break"  Binding="{Binding Break, UpdateSourceTrigger=PropertyChanged}"                   />
                         <DataGridCheckBoxColumn Header="Invert" Binding="{Binding Invert, UpdateSourceTrigger=PropertyChanged}"                  />
-                        <DataGridTextColumn Header="Cont"       Binding="{Binding Cont, UpdateSourceTrigger=PropertyChanged}"                    />
+                        <DataGridTemplateColumn Header="Cont" Width="90">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <ComboBox SelectedValue="{Binding Cont, UpdateSourceTrigger=PropertyChanged}" SelectedValuePath="Content">
+                                        <ComboBoxItem Content="NONE" />
+                                        <ComboBoxItem Content="CONT" />
+                                        <ComboBoxItem Content="RANGE" />
+                                    </ComboBox>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
                     </DataGrid.Columns>
                 </DataGrid>
             </GroupBox>

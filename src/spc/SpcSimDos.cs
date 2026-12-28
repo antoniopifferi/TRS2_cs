@@ -11,7 +11,7 @@ namespace TRS2 {
         private double _seconds;
         private double _trans; // mean transmission of the attenuator during the acquisition
         private double _sum;   // integral of the transmission (s)
-        private double _start, _last;   // s, start of the acquisition and last sample
+        private double _start, _last, _lastTrans;   // s, start of the acquisition and last sample
         private TypeData[] _staging = [];
         private double[][] _val = []; // values of each Dos row: 1 value (Loop NONE) or one per loop step
 
@@ -28,7 +28,7 @@ namespace TRS2 {
                 }
                 var l = Set.Loop[d.Loop];
                 double[] val = new double[l.Num];
-                for (int il = 0; il < l.Num; il++) val[il] = l.First + il * l.Delta;
+                for (int il = 0; il < l.Num; il++) val[il] = l.Val(il);
                 if (d.File != "") {
                     string path = Path.Combine(Konst.REPO_DIR, d.File + "." + d.Param);
                     if (!File.Exists(path)) throw new InvalidDataException($"Dos {d.Param}: file {path} not found");
@@ -43,7 +43,7 @@ namespace TRS2 {
             }
         }
         protected override void CloseDev() { }
-        protected override void StartDev() { _sum = 0; _start = _last = Clock.Now; }
+        protected override void StartDev() { _sum = 0; _start = _last = Clock.Now; _lastTrans = Run.data!.Trans(); }
         protected override void RestartDev() { StartDev(); }
         protected override void StopDev() { }
         protected override void SetTimeDev(double seconds) { _seconds = seconds; }
@@ -56,8 +56,10 @@ namespace TRS2 {
 
         protected override void PollDev() {
             double now = Clock.Now;
-            _sum += Math.Pow(10, -Run.data!.Att / 10) * (now - _last); // Data.Att in dB
+            double trans = Run.data!.Trans();
+            _sum += (trans + _lastTrans) / 2 * (now - _last);
             _last = now;
+            _lastTrans = trans;
         }
 
         protected override void GetDev() {

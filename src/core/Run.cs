@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Linq;
 using System.Threading;
 
 namespace TRS2
@@ -11,12 +12,16 @@ namespace TRS2
         private static Spc? spc;
         private static Step?[] step = new Step?[Konst.MAX_STEP];
         private static double click;           // s (Clock), end of the present pass with Wait = TIME
+        private static double begin;           // s (Clock), start of the histogram of the present pass
 
         private static class Action {
             public static bool Oscill;
-            public static bool MoveStep;                               // at least one stepper moves
+            public static bool MoveStep;                               // at least one stepper moves before the acquisition
             public static bool[] Step = new bool[Konst.MAX_STEP];      // which stepper moves
-            public static bool StopSpc;                                // something in this pass disturbs the acquisition
+            public static bool[] StartCont = new bool[Konst.MAX_STEP]; // a continuous movement starts, just after Spc
+            public static bool[] WaitCont = new bool[Konst.MAX_STEP];  // a continuous movement must be finished at the end of this pass
+            public static bool StartSpc;
+            public static bool StopSpc;
             public static bool WaitEnd;                                // Run decides the end of the histogram
             public static bool CopyArchive;
             public static bool CopyTemp;
@@ -49,6 +54,7 @@ namespace TRS2
         // ===== CORE =====
         private static void Init() {
             Abort = false;
+            CheckLoop();
             Store.Init();   // first: SpcSwab needs the file name for SaveTags
             InitData();     // before InitSpc: Spc takes Run.data when it is created
             InitRoi();
@@ -65,13 +71,14 @@ namespace TRS2
                 CheckAbort();
                 Display.Text("Loop " + loop + " started");
                 LoopGet(loop);
-                DecideAction();
-                if (Action.StopSpc) spc?.Stop();
-                if (Action.MoveStep) MoveStep();
+                DecideAction(loop);
+                if (Action.MoveStep) MoveStep();         // Spc is always stopped here
                 if (Action.Oscill) Oscill();
-                if (spc?.Running == false) StartSpc();   // after a stop: only clean data from here
+                if (Action.StartSpc) StartSpc();
+                StartCont();
                 if (Action.WaitEnd) WaitEnd();
                 if (Action.CopyArchive) data!.CopyArchive(0);
+                if (Action.StopSpc) spc?.Stop();
                 if (Action.CalcRoi) CalcRoi();
                 if (Action.DisplayRoi) Display.Roi();
                 if (Action.DisplayPlot) Display.LogPlot();
@@ -79,8 +86,9 @@ namespace TRS2
                 // Analysis.Process(data.Slice);
                 // Feedback.Process(data.Slice);
                 if (Action.Save) Store.Save();
+                WaitCont();
             }
-            spc?.Stop();
+            foreach (Step? s in step) s?.Home();
             Display.Text("Measurement finished");
         }
 
@@ -92,6 +100,11 @@ namespace TRS2
         }
 
         // ===== SPECIFIC FUNCTIONS =====
+        private static void CheckLoop() {
+            foreach (var l in Set.Loop)
+                if (l.Num == 0) throw new InvalidOperationException($"LOOP{l.Number}: RANGE needs Last different from First");
+        }
+
         private static void InitData() {
             data = new Data();
         }
@@ -148,8 +161,8 @@ namespace TRS2
         }
 
         private static void StartSpc() {
-            spc!.Start(Set.Spc.TimeMeas, Set.Spc.Wait);
-            click = Clock.Now;
+            spc?.Start(Set.Spc.TimeMeas, Set.Spc.Wait);
+            click = begin = Clock.Now;
         }
 
         // Wait = TIME: one click every TimeMeas, display and save included. The clicks are not moved by a late pass: the next passes catch up
@@ -175,6 +188,32 @@ namespace TRS2
             Set.Display.Continue = false;
         }
 
+        // Start the continuous movements. If the pass is late, the movement is faster (at most 2 times), so the delay does not grow
+        private static void StartCont() {
+            if (!Action.StartSpc) begin = data!.Acq.Start + data.Acq.TimeEff;   // Spc is running: end of the previous histogram
+            for (int iS = 0; iS < Konst.MAX_STEP; iS++)
+                if (Action.StartCont[iS]) {
+                    double time = TimeCont(Set.Step[iS].Loop);
+                    step[iS]!.GoCont(Math.Max(time - (Clock.Now - begin), time / 2));
+                }
+        }
+
+        // Time (s) of a continuous movement on a loop: one interval (CONT) or the whole range (RANGE), with all the passes of the faster loops.
+        // A faster stepper that comes back to its start in the meantime (XY scan) stops Spc, and its time is added
+        private static double TimeCont(int iL) {
+            int num = NumInner(iL) * (Set.Loop[iL].Cont == "RANGE" ? Set.Loop[iL].Num : 1);
+            double time = num * Set.Spc.TimeMeas;
+            for (int iS = 0; iS < Konst.MAX_STEP; iS++) {
+                int fast = Set.Step[iS].Loop;
+                if (step[iS] != null && fast > iL && IsCont(fast)) time += (num / NumInner(fast) / Set.Loop[fast].Num - 1) * step[iS]!.TimeReturn();
+            }
+            return time;
+        }
+
+        private static void WaitCont() {
+            for (int iS = 0; iS < Konst.MAX_STEP; iS++) if (Action.WaitCont[iS]) step[iS]!.Wait();
+        }
+
         private static int NumLoops() {
             return Set.Loop[0].Num * Set.Loop[1].Num * Set.Loop[2].Num * Set.Loop[3].Num * Set.Loop[4].Num;
         }
@@ -194,37 +233,58 @@ namespace TRS2
             }
         }
 
-        private static void DecideAction() {
-            bool[] firstloop = new bool[Konst.MAX_LOOP];
-            bool[] newloop = new bool[Konst.MAX_LOOP];
-            for (int iL = 0; iL < Konst.MAX_LOOP; iL++)
-                firstloop[iL] = (Set.Loop[iL].Actual == 0);
-            // a loop advances when every faster (inner) loop restarts: LOOP5 always, LOOP4 when LOOP5 is at 0, ...
-            newloop[Konst.MAX_LOOP - 1] = true;
-            for (int iL = Konst.MAX_LOOP - 2; iL >= 0; iL--)
-                newloop[iL] = newloop[iL + 1] && firstloop[iL + 1];
+        // Everything is decided from the pass number, so the end of a pass already knows what the next one does
+        private static void DecideAction(int pass) {
+            bool cont = Enumerable.Range(0, Konst.MAX_LOOP).Any(IsCont);
             Action.Oscill = false;
-            Action.Save = Set.Store.Save;
+            Action.StartSpc = !cont || pass == 0 || Disturb(pass);
+            Action.StopSpc = !cont || pass == NumLoops() - 1 || Disturb(pass + 1);
             Action.WaitEnd = Set.Spc.Wait == "TIME";
             Action.CopyArchive = true;
             //Action.CopyTemp = true;
             Action.CalcRoi = true;
             Action.DisplayRoi = true;
             Action.DisplayPlot = true;
+            Action.Save = Set.Store.Save;
             Action.MoveStep = false;
-            for(int iS = 0; iS < Konst.MAX_STEP; iS++)
-            {
-                int loop = Set.Step[iS].Loop;
-                Action.Step[iS] = step[iS] != null && loop >= 0 && loop < Konst.MAX_LOOP && newloop[loop];
+            for (int iS = 0; iS < Konst.MAX_STEP; iS++) {
+                Action.Step[iS] = Moves(iS, pass);
                 Action.MoveStep |= Action.Step[iS];
+                int iL = Set.Step[iS].Loop;
+                bool move = step[iS] != null && IsCont(iL);
+                bool range = move && Set.Loop[iL].Cont == "RANGE";
+                Action.StartCont[iS] = move && (range ? FirstLoop(iL, pass) : NewLoop(iL, pass));
+                Action.WaitCont[iS] = move && (range ? FirstLoop(iL, pass + 1) : NewLoop(iL, pass + 1));   // C: last, old
             }
-            Action.StopSpc = Action.MoveStep || Action.Oscill; // add here whatever else makes trash (Trim)
         }
+
+        // Passes of all the faster loops, i.e. for one step of loop iL
+        private static int NumInner(int iL) {
+            int num = 1;
+            for (int i = iL + 1; i < Konst.MAX_LOOP; i++) num *= Set.Loop[i].Num;
+            return num;
+        }
+
+        private static bool NewLoop(int iL, int pass) => pass % NumInner(iL) == 0;                           // loop iL advances
+        private static bool FirstLoop(int iL, int pass) => pass % (NumInner(iL) * Set.Loop[iL].Num) == 0;    // loop iL restarts from First
+        private static bool IsCont(int iL) => iL >= 0 && (Set.Loop[iL].Cont is "CONT" or "RANGE");
+
+        // This stepper moves before the acquisition: at each step of its loop, or only to go back to First if the movement is continuous
+        private static bool Moves(int iS, int pass) {
+            int iL = Set.Step[iS].Loop;
+            if (step[iS] == null || iL < 0) return false;
+            if (IsCont(iL)) return FirstLoop(iL, pass);
+            return NewLoop(iL, pass) && (pass == 0 || Set.Loop[iL].Num > 1);   // with only one point it does not move again
+        }
+
+        // Something in this pass disturbs the measurement: Spc must be stopped before. Add here whatever else makes trash (Break, Trim)
+        private static bool Disturb(int pass) => Enumerable.Range(0, Konst.MAX_STEP).Any(iS => Moves(iS, pass));
 
         // Start the moving steppers; each is waited at once, except MULTI steppers that are waited together at the end
         private static void MoveStep() {
             for (int iS = 0; iS < Konst.MAX_STEP; iS++)
                 if (Action.Step[iS]) {
+                    if (IsCont(Set.Step[iS].Loop)) step[iS]!.SetVel(Set.Step[iS].Freq);   // the speed of the last scan is still set
                     step[iS]!.Go(step[iS]!.CalcGoal());
                     if (Set.Step[iS].Mode != "MULTI") step[iS]!.Wait();
                 }

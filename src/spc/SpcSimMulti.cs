@@ -35,7 +35,7 @@ namespace TRS2 {
             int numDet = Set.Spc.NumDet;
             int numBoard = Set.Spc.NumBoard;
             double binWidth = Set.Spc.BinWidth;
-            double att = Math.Pow(10, -Run.data!.Att / 10); // Data.Att read once per acquisition
+            double att = Run.data!.Trans(); // read once per acquisition
 
             for (int ibd = 0; ibd < numBoard; ibd++) {
                 for (int id = 0; id < numDet; id++) {

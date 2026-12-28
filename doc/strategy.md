@@ -1,6 +1,6 @@
 # TRS2 strategy
 
-Plan for replacing TRS (ANSI C, LabWindows) with TRS2 (C#). Approved by Antonio on 25 Dec 2026, updated on 27 Dec 2026 (changes 1 and 4 done, change 2 low priority, change 11 added) and on 28 Dec 2026 (change 12 added). It replaces the old "Phases" and "Status" of `architecture.md`.
+Plan for replacing TRS (ANSI C, LabWindows) with TRS2 (C#). Approved by Antonio on 25 Dec 2026, updated on 27 Dec 2026 (changes 1 and 4 done, change 2 low priority, change 11 added) and on 28 Dec 2026 (change 12 added, change 10 done on the simulators). It replaces the old "Phases" and "Status" of `architecture.md`.
 This file says **why, what and in which order**. How things work is in `architecture.md`, what is ported in `port-map.md`, how to write code in `rules.md`.
 
 ## 1. Goal
@@ -32,9 +32,9 @@ About 2,000 lines of C# and 900 of XAML, versus about 15,000 lines of C.
 | `Run`: Init → Loop → Close, as readable as `KernelGen` | ~~Data and position can go out of step~~ (done, change 1) |
 | `Step`: `Go` and `Wait` separated, no threads, stall and Abort handled | **Data files are not TRS files**: 256-byte header, almost empty (TRS: 764, plus 204 per curve) |
 | A new device is one small class (`StepMicro` has 54 lines) | Settings are read live: editing a loop during a measurement can stop it with an error |
-| Acquisition in the background, with a ring buffer | Downward loops (First > Last) go up instead: 5→0 gives 5, 6, 7, 8, 9, 10 |
-| Errors stop the measurement, close everything, then show the message | A stepper with Loop = NONE stops the measurement with an error |
-| `SpcSimDos`: a realistic simulator, better than `TEST` in TRS | Steppers do not return Home at the end; the file tag is not increased |
+| Acquisition in the background, with a ring buffer | ~~Downward loops (First > Last) go up instead: 5→0 gives 5, 6, 7, 8, 9, 10~~ (done) |
+| Errors stop the measurement, close everything, then show the message | ~~A stepper with Loop = NONE stops the measurement with an error~~ (done) |
+| `SpcSimDos`: a realistic simulator, better than `TEST` in TRS | ~~Steppers do not return Home at the end~~ (done); the file tag is not increased |
 | ROI table frozen at Init; results sent to the GUI by events | ~~`Err` and `Store` open Windows pop-ups from the core~~ (done, change 4) |
 | Settings in readable JSON | The worker waits for every plot refresh |
 
@@ -53,7 +53,7 @@ Seen by running the real core classes on the simulators: the data/position probl
 | 7 | 64-bit only, one file per vendor DLL | F, G | to do |
 | 8 | Data file: exact TRS `.DAT` + settings `.json` | C | to do |
 | 9 | Display never slows the measurement | E | to do |
-| 10 | Continuous motion decided in one place | B, H | to do |
+| 10 | Continuous motion decided in one place | B | **CONT, RANGE and XY scan done** (28 Dec 2026), to test on hardware |
 | 11 | Trim | B, hardware in E | **next** |
 | 12 | Who decides the end of a histogram: `Wait` | B, H | **SPC, DELAY, TIME done** (28 Dec 2026), to test on hardware |
 
@@ -80,7 +80,7 @@ Until it is done, the core reads `Set` directly: do not edit the settings during
 Loop indices, start time, effective time, overflow, real position of each stepper. It travels with its histogram. It fills the TRS sub-header, gives Trim true counts per second, and gives continuous scans their real positions. It is also the hook for time stamps from White Rabbit or other sensors.
 
 **4. A core without Windows, and the `Test` console programme. Done.**
-Pop-ups go through `Display`, like texts. The project `Test` (folder `test/`) runs six standard scans on the simulators and prints pass or fail in about 20 seconds. It is the safety net for every change, and for students. Scans 4 and 5 are marked `TODO B`: they will pass at the end of stage B.
+Pop-ups go through `Display`, like texts. The project `Test` (folder `test/`) runs the standard scans on the simulators and prints pass or fail in 2-3 minutes. It is the safety net for every change, and for students.
 
 **5. Everything that takes a number is a `Step`.**
 Leoni switch, Manny, wavemeter and DMD included. The Switch class disappears. Devices that cannot tell their position use a fixed settling time. Devices on the same COM port share it through one small `Com` class: today two axes on one port cannot both open it.
@@ -98,7 +98,8 @@ Existing analysis tools keep working. The TRS header holds only LOOP3-5, the JSO
 It gets a copy of the data and refreshes a few times per second. Needed for Trim and fast scans.
 
 **10. Continuous motion decided in one place.**
-`Loop.Cont` (NONE, STEP, RANGE) as in TRS. `Step.Mode` keeps only SINGLE and MULTI. Today both have a CONT option.
+`Loop.Cont` (NONE, CONT, RANGE) as in TRS, where CONT was called STEP. `Step.Mode` keeps only SINGLE and MULTI. `Cont` rules also when `Spc` starts and stops, with or without a stepper. Rules in `architecture.md`.
+Next, in this order: loop indices and real positions in `Acq` (change 3), `Wait` = `POS` (change 12), then the sub-header (change 8): all five loops, only useful fields, same total length as TRS (204 bytes).
 
 **11. Trim.**
 Before a measurement, a stepper is moved until the signal in a ROI is right: counts per second (`AREA`) or `WIDTH`. It is needed by the first setup.
@@ -137,7 +138,7 @@ Stages in order. F can run in parallel from the end of B. Size: S = one chat, M 
 | **★ Milestone 1** | **First setup on TRS2.** TRS stays installed beside it as a fallback | Two weeks of normal use without going back to TRS | |
 | **F. Small devices** | Arduino, Leoni, Manny, wavemeter, then Standa and PI. One device per chat, good for students | `rules.md` checklist passed, tested on the device | S each |
 | **G. Boards** | MultiHarp first (its 64-bit DLL is already there), then HydraHarp (similar library), SPC130, SC1000 | Same comparison as D | M each |
-| **H. Continuous and flow** | `Loop.Cont` STEP and RANGE, flow with Swabian and MultiHarp, then SPC130; Jump; page table; Sync; DMD last | Continuous scan equal to step scan within noise | L |
+| **H. Continuous and flow** | Flow with Swabian and MultiHarp, then SPC130; Jump; page table; Sync; DMD last | Continuous scan equal to step scan within noise | L |
 | **I. Other setups** | One setup at a time, as in Milestone 1. Then TRS is archived | No setup needs TRS | |
 
 If a setup needs a device earlier, move that device up. The order of A to E does not change.

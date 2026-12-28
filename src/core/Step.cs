@@ -9,8 +9,8 @@ namespace TRS2 {
     // All calls come from the measurement (worker) thread, see doc/architecture.md.
     public abstract class Step {
         protected readonly int iS;
-        protected int[] _start;
-        protected int[] _stop;
+        protected int[] _start = [];   // one position for each pass of the loop
+        protected int[] _stop = [];    // end of the interval that starts there (continuous movement)
         protected int _home;
 
         public long Pos;            // last position read from the device (hardware steps)
@@ -28,22 +28,23 @@ namespace TRS2 {
 
         public void Init() {
             // initialise the start and stop positions
-            this.InitPos();
+            int loop = Set.Step[iS].Loop;
+            if (loop >= 0) InitPos();
 
             // initialise the device
             Display.Text($"initialising STEP {iS + 1} ({Set.Step[iS].Type})...", false);
-            int loop = Set.Step[iS].Loop;
-            int delta = _stop[Set.Loop[loop].Num - 1] - _start[0];
             InitDev();
-            if (Set.Step[iS].Mode == "CONT" && Set.Spc.TimeMeas > 0)
-                SetVel((double) delta / (Set.Spc.TimeMeas * Set.Loop[loop].Num));
-            else
-                SetVel(Set.Step[iS].Freq);
+            SetVel(Set.Step[iS].Freq);
             ShowPos(Tell());
             Display.Text("SUCCESS");
+            Home();
+        }
 
-            // go to Home (Loop.Home * Factor, or the Home label of the pos file) before the measurement starts
+        // Go to Home (Loop.Home * Factor, or the Home label of the pos file). A stepper without loop stays where it is
+        public void Home() {
+            if (Set.Step[iS].Loop < 0) return;
             Display.Text($"moving STEP {iS + 1} to home {_home}...", false);
+            SetVel(Set.Step[iS].Freq);
             Move(_home);
             Display.Text("DONE");
         }
@@ -63,7 +64,7 @@ namespace TRS2 {
             long t0 = Stopwatch.GetTimestamp();
             while (Dir > 0 ? Pos < pos : Pos > pos) {
                 Run.CheckAbort(); // leave on Abort or SPC error (Run.Rest stops the motor)
-                Thread.Sleep(POLL_MS);
+                Thread.Sleep((int)Math.Clamp(1000 * Math.Abs(pos - Pos) / Math.Max(FreqActual, 1), 1, POLL_MS));   // not much longer than needed
                 if (Tell() != last) { last = Pos; t0 = Stopwatch.GetTimestamp(); }
                 else if (Stopwatch.GetElapsedTime(t0).TotalSeconds > stall) { Display.Text($"STEP {iS + 1} stopped at {Pos}, waiting for {pos}"); break; }
             }
@@ -100,74 +101,73 @@ namespace TRS2 {
             Display.Step(iS, factor != 0 ? pos / factor : pos);
         }
 
-        // Goal of the actual loop step: the point itself (SINGLE/MULTI), or the end of its interval in a continuous scan (CONT)
-        public int CalcGoal() {
-            int a = Set.Loop[Set.Step[iS].Loop].Actual;
-            return Set.Step[iS].Mode == "CONT" ? _stop[a] : _start[a];
+        // Position of the actual pass, i.e. the beginning of the interval for a continuous movement
+        public int CalcGoal() => _start[Set.Loop[Set.Step[iS].Loop].Actual];
+
+        // Start a continuous movement that lasts time (s), and return immediately: to the end of the interval (CONT) or of the range (RANGE)
+        public void GoCont(double time) {
+            var l = Set.Loop[Set.Step[iS].Loop];
+            long goal = l.Cont == "RANGE" ? _stop[^1] : _stop[l.Actual];
+            if (goal != Pos) SetVel((goal - Pos) / time);
+            Go(goal);
         }
 
+        // Time (s) to go back from the end to the beginning of the range at normal speed
+        public double TimeReturn() => (double)Math.Abs(_stop[^1] - _start[0]) / Math.Max(Set.Step[iS].Freq, 1);
+
+        // Positions of the loop points. File: label (loop value), position, and optionally the end of the interval.
+        // A continuous movement needs also the point after the last pass
         private void InitPos()
         {
             var s = Set.Step[iS];
-            int loop = s.Loop;
-            var l = Set.Loop[loop];
-            string pathPos = Path.Combine(POS_DIR, s.FileName + POS_EXT);
+            var l = Set.Loop[s.Loop];
             _start = new int[l.Num];
             _stop = new int[l.Num];
-
-            Display.Text($"initialising POS FILE FOR STEP {iS + 1} ({Set.Step[iS].Type})...", false);
+            Display.Text($"initialising POS FILE FOR STEP {iS + 1} ({s.Type})...", false);
             if (string.IsNullOrEmpty(s.FileName))
             {
                 _home = (int)(l.Home * s.Factor);
                 for (int il = 0; il < l.Num; il++)
                 {
-                    _start[il] = (int)(s.Factor * (l.First + il * l.Delta));
-                    _stop[il] = (int)(s.Factor * (l.First + (il + 1) * l.Delta));
+                    _start[il] = (int)(s.Factor * l.Val(il));
+                    _stop[il] = (int)(s.Factor * l.Val(il + 1));
                 }
             }
             else
             {
+                string pathPos = Path.Combine(POS_DIR, s.FileName + POS_EXT);
                 if (!File.Exists(pathPos)) throw new FileNotFoundException("Error Loading File Position", pathPos);
                 bool setHome = false;
-                int numRead = 0;
-                int? pendingStop = null;
-
+                int?[] start = new int?[l.Num + 1];   // null = not in the file
+                int?[] stop = new int?[l.Num + 1];
                 foreach (string row in File.ReadLines(pathPos))
                 {
                     string[] fields = row.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
                     if (fields.Length < 2) continue;
                     if (!int.TryParse(fields[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out int label))
                         throw new InvalidDataException($"Invalid position label in {pathPos}: {fields[0]}");
-                    if (!double.TryParse(fields[1], NumberStyles.Float, CultureInfo.InvariantCulture, out double firstPos))
-                        throw new InvalidDataException($"Invalid position in {pathPos}: {fields[1]}");
-
-                    if (label == l.Home && !setHome)
+                    int first = Read(fields[1]);
+                    if (label == l.Home && !setHome) { _home = first; setHome = true; }
+                    for (int il = 0; il <= l.Num; il++)
                     {
-                        _home = (int)(firstPos * s.Factor + 0.5);
-                        setHome = true;
-                    }
-
-                    for (int il = 0; il < l.Num; il++)
-                    {
-                        if (label != l.First + il * l.Delta) continue;
-                        _start[il] = (int)(firstPos * s.Factor + 0.5);
-                        numRead++;
-                        if (pendingStop is int stop && il > 0) _stop[il - 1] = stop;
-                        pendingStop = null;
-
-                        if (fields.Length > 2)
-                        {
-                            if (!double.TryParse(fields[2], NumberStyles.Float, CultureInfo.InvariantCulture, out double secondPos))
-                                throw new InvalidDataException($"Invalid position in {pathPos}: {fields[2]}");
-                            _stop[il] = (int)(secondPos * s.Factor + 0.5);
-                        }
-                        else
-                            pendingStop = _start[il];
+                        if (label != l.Val(il)) continue;
+                        start[il] = first;
+                        if (fields.Length > 2) stop[il] = Read(fields[2]);
                     }
                 }
+                for (int il = 0; il < l.Num; il++)
+                {
+                    _start[il] = start[il] ?? throw Missing(il);
+                    _stop[il] = stop[il] ?? start[il + 1] ?? (l.Cont == "NONE" ? _start[il] : throw Missing(il + 1));
+                }
 
-                // SINGLE/MULTI go to _start, so every point is needed; CONT goes to _stop and can miss the last start (as in C)
-                if (numRead < (s.Mode == "CONT" ? l.Num - 1 : l.Num)) throw new InvalidDataException("Error: Not Enough Points on File Pos");
+                int Read(string field)
+                {
+                    if (!double.TryParse(field, NumberStyles.Float, CultureInfo.InvariantCulture, out double value))
+                        throw new InvalidDataException($"Invalid position in {pathPos}: {field}");
+                    return (int)(value * s.Factor + 0.5);
+                }
+                InvalidDataException Missing(int il) => new($"Not enough points in {pathPos}: {l.Val(il)} is missing");
             }
             Display.Text($"Passed");
         }

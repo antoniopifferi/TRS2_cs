@@ -38,7 +38,7 @@ namespace TRS2 {
             return long.Parse(numbers[numbers.Count - 1].Value, CultureInfo.InvariantCulture);
         }
 
-        protected override void SetVelDev(double freq) { SendDev('V', (long)freq); }
+        protected override void SetVelDev(double freq) { SendDev('V', Math.Max(1, (long)Math.Round(freq))); }
         protected override void StopDev() { if (port?.IsOpen == true) SendDev('F', 0); }
 
         protected override void CloseDev() {

@@ -17,6 +17,7 @@ namespace TRS2 {
         static string error = "";        // text of the pop-ups
         static bool aborted;
 
+        static List<double> errAtt = [];  // error of each point of a continuous scan, dB
         static Func<int, int>? slow;     // simulated slow display: ms spent at each loop pass
         static Func<string, string?>? answer;   // answer when the data file exists; null = nobody answers
         static int[] actual = new int[Konst.MAX_LOOP];
@@ -36,13 +37,20 @@ namespace TRS2 {
             Scan("1 Nested loops and file", Nested);
             Scan("2 DOS spectrum", Spectrum);
             Scan("3 Attenuator", Attenuator);
-            Scan("4 Downward loop and Home", Downward, todo: "B");
-            Scan("5 Stepper with Loop NONE", LoopNone, todo: "B");
+            Scan("4 Downward loop and Home", Downward);
+            Scan("5 Stepper with Loop NONE", LoopNone);
             Scan("6 Error, Abort, restart", Restart);
             Scan("7 Wait SPC", () => WaitFor("SPC"));
             Scan("8 Wait DELAY", () => WaitFor("DELAY"));
             Scan("9 Wait TIME", () => WaitFor("TIME"));
             Scan("10 Wait TIME, late display", Late);
+            Scan("11 Cont without stepper", ContAlone);
+            foreach (string cont in new[] { "CONT", "RANGE" })
+                foreach (string wait in new[] { "SPC", "DELAY", "TIME" })
+                    Scan($"12 Stepper {cont} {wait}", () => ContStep(cont, wait));
+            Scan("13 XY, Y NONE", () => ScanXY("NONE"));
+            Scan("13 XY, Y CONT", () => ScanXY("CONT"));
+            Scan("13 XY, Y RANGE", () => ScanXY("RANGE"));
             Console.WriteLine(numFail == 0 ? "\nOK" : $"\n{numFail} FAILED");
             return numFail;
         }
@@ -147,6 +155,7 @@ namespace TRS2 {
             Set.Spc.TimeMeas = T;
             Set.Dos[3].Value = 100;
             Loop(5, 1, 20);
+            Set.Loop[4].Cont = "CONT";
             slow = i => 40;
             Measure();
             CheckTime(T);
@@ -154,6 +163,7 @@ namespace TRS2 {
                 Check(Math.Abs(area[i] / area[0] * acq[0].TimeEff / acq[i].TimeEff - 1) < 0.02, $"pass {i}: counts {area[i]}, first pass {area[0]}");
             if (wait == "TIME") CheckPeriod(T);
             slow = null;
+            Set.Loop[4].Cont = "NONE";
             Attenuator();
             CheckTime(T);
             Loop(5, 1, 3);
@@ -171,6 +181,7 @@ namespace TRS2 {
             Set.Spc.Wait = "TIME";
             Set.Spc.TimeMeas = T;
             Loop(5, 1, 20);
+            Set.Loop[4].Cont = "CONT";
             slow = i => i == 5 ? 350 : 0;
             Measure();
             CheckPeriod(T, from: 12);
@@ -178,7 +189,93 @@ namespace TRS2 {
             Check(Math.Abs(acq.Sum(a => a.TimeEff) - 20 * T) < 0.05, $"total effective time {acq.Sum(a => a.TimeEff):F3} s instead of {20 * T} s");
         }
 
+        // Without stepper: NONE has a gap (display) at each pass, CONT has none, also when the outer loop advances
+        static void ContAlone() {
+            const double T = 0.1;
+            Set.Spc.Type = "SIM_DOS";
+            Set.Spc.TimeMeas = T;
+            Loop(4, 1, 3);
+            Loop(5, 1, 5);
+            slow = i => 40;
+            foreach (string wait in new[] { "SPC", "DELAY", "TIME" })
+                foreach (string cont in new[] { "NONE", "CONT" }) {
+                    Set.Spc.Wait = wait;
+                    Set.Loop[4].Cont = cont;
+                    Measure();
+                    Check(area.Count == 15, $"{area.Count} points instead of 15");
+                    for (int i = 1; i < acq.Count; i++) {
+                        double gap = acq[i].Start - acq[i - 1].Start - T;
+                        Check(cont == "NONE" ? gap > 0.035 : gap < 0.025, $"{wait} {cont} pass {i}: gap {gap * 1000:F0} ms");
+                    }
+                }
+            Set.Loop[4].Cont = "RANGE";
+            Check(Set.Loop[4].Num == 4, "RANGE: Num is not Num-1");
+        }
+
+        // The attenuator moves slowly during the acquisitions, up and down, in 2 lines: compare with the exact mean over each interval
+        static void ContStep(string cont, string wait) {
+            const double T = 0.2;
+            double full = Full(T);
+            Set.Spc.Wait = wait;
+            Set.Loop[4].Cont = cont;
+            Loop(4, 1, 2);
+            foreach (int sign in new[] { 1, -1 }) {
+                Loop(5, sign > 0 ? 0 : 20, sign > 0 ? 20 : 0, 4);
+                Stepper(loop: 5, factor: 100, freq: 5000);
+                slow = i => 30;
+                Measure();
+                int num = cont == "RANGE" ? 5 : 6;
+                Check(area.Count == 2 * num, $"{area.Count} points instead of {2 * num}");
+                for (int i = 0; i < area.Count; i++) {
+                    double a = Set.Loop[4].First + sign * 4 * (i % num);
+                    CheckAtt($"sign {sign} pass {i}", area[i] / full, a, a + sign * 4);
+                }
+                Check(posNow == Set.Loop[4].Home, $"end at {posNow} instead of Home");
+            }
+        }
+
+        // Fast X: STEP1 on LOOP5, RANGE. Slow Y: STEP2 on LOOP4. The two attenuations are summed
+        static void ScanXY(string contY) {
+            const double T = 0.2;
+            const int NX = 5;
+            double full = Full(T);
+            Set.Spc.Wait = "TIME";
+            Loop(4, 0, 6, 2);
+            Loop(5, 0, 10, 2);
+            Set.Loop[3].Cont = contY;
+            Set.Loop[4].Cont = "RANGE";
+            Stepper(loop: 5, factor: 100, freq: 2000);          // 0.5 s to come back
+            Stepper(loop: 4, factor: 100, freq: 2000, number: 2);
+            Measure();
+            int numY = contY == "RANGE" ? 3 : 4;
+            Check(area.Count == numY * NX, $"{area.Count} points instead of {numY * NX}");
+            for (int i = 0; i < area.Count; i++) {
+                int x = i % NX, y = i / NX;
+                double time = numY * NX * T + (numY - 1) * 0.5;   // s, all the scan
+                double Y(int ix) => contY switch { "NONE" => 2 * y, "CONT" => 2 * (y + (double)ix / NX), _ => 6 * (y * (NX * T + 0.5) + ix * T) / time };
+                CheckAtt($"x {x} y {y}", area[i] / full, 2 * x + Y(x), 2 * x + 2 + Y(x + 1));
+            }
+        }
+
         // ===== TOOLS =====
+        // Counts of the simulator without attenuation
+        static double Full(double time) {
+            Set.Spc.Type = "SIM_DOS";
+            Set.Spc.TimeMeas = time;
+            Set.Dos[3].Value = 100;
+            Measure();
+            return area[0];
+        }
+
+        // Measured transmission against the exact mean while the attenuation goes from a to b (dB)
+        static void CheckAtt(string name, double trans, double a, double b) {
+            double k = Math.Log(10) / 10;
+            double exact = (Math.Exp(-k * a) - Math.Exp(-k * b)) / (k * (b - a));
+            double err = -10 * Math.Log10(trans / exact);
+            errAtt.Add(err);
+            Check(Math.Abs(err) < 0.6, $"{name}: {-10 * Math.Log10(trans):F2} dB instead of {-10 * Math.Log10(exact):F2}");
+        }
+
         static void CheckTime(double time) {
             for (int i = 0; i < acq.Count; i++)
                 Check(Math.Abs(acq[i].TimeEff - time) < 0.02, $"pass {i}: effective time {acq[i].TimeEff:F3} s instead of {time} s");
@@ -199,9 +296,9 @@ namespace TRS2 {
             l.Home = first;
         }
 
-        // STEP1 = StepSimAtt; loop 0 = NONE
-        static void Stepper(int loop, double factor, int freq) {
-            var s = Set.Step[0];
+        // StepSimAtt; loop 0 = NONE
+        static void Stepper(int loop, double factor, int freq, int number = 1) {
+            var s = Set.Step[number - 1];
             s.Type = "SIM_ATT";
             s.Loop = loop - 1;
             s.Factor = factor;
@@ -248,11 +345,13 @@ namespace TRS2 {
             wrong = [];
             slow = null;
             answer = null;
+            errAtt = [];
             Console.Write($"{name,-30}");
             try { scan(); }
             catch (Exception ex) { wrong.Add(ex.Message); }
             bool ok = wrong.Count == 0;
             if (!ok && todo == "") numFail++;
+            if (errAtt.Count > 0) Console.Write($"error {errAtt.Min():F2} to {errAtt.Max():F2} dB  ");
             Console.WriteLine(ok ? (todo == "" ? "PASS" : $"PASS, delete todo {todo}") : (todo == "" ? "FAIL" : $"TODO {todo}"));
             foreach (string s in wrong) Console.WriteLine("    " + s);
         }

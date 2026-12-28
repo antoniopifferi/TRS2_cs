@@ -10,11 +10,11 @@ Status: `todo` · `partial` · `ported` (simulators) · `hw` (tested on hardware
 | `CompleteParmS` | `Set`, then `P` | partial | low | frozen copy `P` missing (change 2, low priority) |
 | `SetLoopActual` | `Run.LoopGet` | partial | B | LOOP5 inner, LOOP1 outer. `Invert` missing |
 | `CalcLoopIndex` | `Acq` | todo | B | loop numbers for the sub-header |
-| loop part of `CompleteParmS` | `Set.Loop.Num`, `Step.InitPos` | partial | B | First > Last goes up instead of down; Delta = 0 not handled; a stepper with Loop NONE gives an error |
+| loop part of `CompleteParmS` | `Set.Loop.Num`, `Val`, `Step.InitPos` | ported | | First > Last goes down, with any sign of Delta. Delta = 0 not handled |
 | `DecideAction` | `Run.DecideAction` + `Run.Action` | partial | B | see the action table |
 | `Oscilloscope`, `RunOscilloscope` | `Run.Oscill`, `Run.Oscilloscope` | ported | | `SkipOscill` missing (B) |
 | `GetCommand` | `Run.Abort`, `Set.Display.Continue` | ported | low | buttons work; `Continue` to be moved to `Run` as `volatile` with `P` |
-| `CloseMeasure` | `Run.Close` | partial | B | closes everything also after an error; steppers do not go back Home |
+| `CloseMeasure` | `Run.Loop`, `Run.Close` | ported | | closes everything also after an error. Steppers go Home only at the normal end (in C also after an Abort) |
 | `UpdateTag` | | todo | B | file tag + 1 after each measurement |
 | `Autorun` | | todo | B | repeat until Abort. To confirm |
 | `ErrHandler`, `Failure` | `Err` | ported | A | C goes on after `ErrHandler`; C# stops. Pop-up through `Display.Error`, opened in `App.xaml.cs` |
@@ -27,12 +27,12 @@ Status: `todo` · `partial` · `ported` (simulators) · `hw` (tested on hardware
 | C flag | C# | Status | Stage |
 |---|---|---|---|
 | `MoveStep`, `WaitStep` | `Action.MoveStep`, `Action.Step` | ported | |
-| `SpcTime`, `SpcReset`, `SpcStop`, `SpcOut`, `WaitEnd` | `Action.StopSpc`, `Spc.Running`, `Action.WaitEnd`, `Action.CopyArchive` | ported | |
+| `SpcTime`, `SpcReset`, `SpcStop`, `SpcOut`, `WaitEnd` | `Action.StartSpc`, `Action.StopSpc`, `Action.WaitEnd`, `Action.CopyArchive` | ported | |
 | `Break` | | todo | B |
 | `Trim` | | todo | B |
 | `DataSave` | `Action.Save` | partial | C |
 | `DisplayPlot`, `DisplayRoi` | `Action.DisplayPlot`, `Action.CalcRoi`, `Action.DisplayRoi` | ported | |
-| `StartCont`, `WaitCont` | | todo | H |
+| `StartCont`, `WaitCont` | `Action.StartCont`, `Action.WaitCont` | ported | |
 | `StartFlow`, `SpcFlow`, `StopFlow` | | todo | H |
 | `CheckJump`, `DoJump` | | todo | H |
 | `StartSync`, `StopSync` | | todo | H |
@@ -48,7 +48,7 @@ Status: `todo` · `partial` · `ported` (simulators) · `hw` (tested on hardware
 | `StopStep`, `TellPos`, `SetVel` | `Step.Stop`, `Tell`, `SetVel` | ported | | |
 | `CalcGoal` | `Step.CalcGoal` | partial | B | Invert missing |
 | `DefineHome` | | todo | F | needed only by Standa |
-| `StartCont`, `WaitCont` | | todo | H | speed for each loop |
+| `StartCont`, `WaitCont` | `Run.StartCont`, `Run.TimeCont`, `Step.GoCont` | partial | B | C `CONT_STEP` = `CONT`. Each interval begins where the motor is, without a second move. `Invert` missing |
 | — | `Step.Estimate` | todo | E | position from time |
 
 | Device | C | C# | Status | Stage | Notes |
