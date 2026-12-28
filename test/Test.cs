@@ -59,6 +59,8 @@ namespace TRS2 {
             Scan("15 Stalled stepper", Stalled);
             Scan("16 Data file", DataFile);
             Scan("17 Settings beside it", Settings);
+            Scan("18 Position file", PosFile);
+            Scan("19 Dos file, interpolated", DosFile);
             Console.WriteLine(numFail == 0 ? "\nOK" : $"\n{numFail} FAILED");
             return numFail;
         }
@@ -281,9 +283,10 @@ namespace TRS2 {
                 Check(area.Count == 2 * num, $"{area.Count} points instead of {2 * num}");
                 for (int i = 0; i < area.Count; i++) {
                     double a = Set.Loop[4].First + sign * 4 * (i % num);
+                    int width = cont == "CONT" && i % num == num - 1 ? 0 : 4;   // CONT: the last pass is at Last, without movement
                     double trans = area[i] / full * T / acq[i].TimeEff;
-                    CheckAtt($"sign {sign} pass {i}", trans, a, a + sign * 4);
-                    CheckPos($"sign {sign} pass {i}", trans, acq[i].Pos[0], 4);
+                    CheckAtt($"sign {sign} pass {i}", trans, a, a + sign * width);
+                    CheckPos($"sign {sign} pass {i}", trans, acq[i].Pos[0], width);
                 }
                 Check(posNow == Set.Loop[4].Home, $"end at {posNow} instead of Home");
             }
@@ -366,6 +369,70 @@ namespace TRS2 {
             }
         }
 
+        // Position file as for a laser: Home in a row of its own, points every 10, negative and not whole numbers. Missing values are interpolated
+        static void PosFile() {
+            string path = Path.Combine(Konst.ROOT, "pos", "_Test.pos");
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, "0\t0\r\n500\t-3.006\r\n510\t-1\r\n520\t0.5\r\n");
+            try {
+                Set.Spc.Type = "SIM_DOS";
+                Set.Spc.TimeMeas = 0.05;
+                Set.Spc.Wait = "TIME";
+                Stepper(loop: 5, factor: 100, freq: 5000);
+                Set.Step[0].FileName = "_Test";
+                Loop(5, 500, 520, 5);
+                Set.Loop[4].Home = 0;
+                Measure();
+                CheckPoints([-3.01, -2, -1, -0.25, 0.5]);
+                Loop(5, 520, 500, 5);
+                Measure();
+                CheckPoints([0.5, -0.25, -1, -2, -3.01], home: 0.5);   // Loop() sets Home = First
+                foreach (string cont in new[] { "RANGE", "CONT" }) {
+                    Set.Loop[4].Cont = cont;
+                    Loop(5, 500, 520, 5);   // the file ends at 520
+                    Measure();
+                    Check(area.Count == (cont == "RANGE" ? 4 : 5), $"{cont}: {area.Count} points");
+                }
+                for (int i = 0; i < acq.Count; i++)   // CONT: each interval has its own speed, so its mean is in the middle
+                    Check(Math.Abs(acq[i].Pos[0] - new[] { -2.5, -1.5, -0.625, 0.125, 0.5 }[i]) < 0.2, $"CONT pass {i}: mean position {acq[i].Pos[0]:F2}");
+                Set.Loop[4].Cont = "NONE";
+                foreach (int home in new[] { 0, 490 }) {
+                    Loop(5, 490, 500, 5);   // must not interpolate between the label 0 and 500
+                    Set.Loop[4].Home = home;
+                    Measure(errorExpected: true);
+                    Check(error.Contains("490 is outside"), $"no error for a value outside the file, Home = {home}");
+                }
+            }
+            finally { File.Delete(path); }
+
+            void CheckPoints(double[] real, double home = 0) => Check(pos.Count == real.Length && pos.Zip(real).All(p => Math.Abs(p.First - p.Second) < 1e-6) && Math.Abs(posNow - home) < 1e-6,
+                $"positions {string.Join(" ", pos)}, end {posNow}");
+        }
+
+        // A value between two rows of the file gives the same counts as the mean of the two rows
+        static void DosFile() {
+            string path = Path.Combine(Konst.REPO_DIR, "_Test.Mua");
+            File.WriteAllText(path, "Lambda (nm)\tMua (cm-1)\r\n650\t0.1\r\n660\t0.2\r\n");
+            try {
+                Set.Spc.Type = "SIM_DOS";
+                Set.Dos[3].Value = 100;
+                Set.Dos[1].Value = 0.15;
+                Loop(5, 655, 655);
+                Measure();
+                double alone = area[0];
+                Set.Dos[1].Loop = 4;
+                Set.Dos[1].File = "_Test";
+                Loop(5, 650, 660, 5);
+                Measure();
+                Check(area.Count == 3 && Math.Abs(area[1] / alone - 1) < 0.02, $"counts at 655: {area[1]} instead of {alone}");
+                Check(area[0] > area[1] * 1.05 && area[1] > area[2] * 1.05, "counts do not follow the file");
+                Loop(5, 645, 650, 5);
+                Measure(errorExpected: true);
+                Check(error.Contains("645") && error.Contains("outside"), "no error for a value outside the file");
+            }
+            finally { File.Delete(path); }
+        }
+
         // Fast X: STEP1 on LOOP5, RANGE. Slow Y: STEP2 on LOOP4. The two attenuations are summed
         static void ScanXY(string contY) {
             const double T = 0.2;
@@ -384,7 +451,7 @@ namespace TRS2 {
             for (int i = 0; i < area.Count; i++) {
                 int x = i % NX, y = i / NX;
                 double time = numY * NX * T + (numY - 1) * 0.5;   // s, all the scan
-                double Y(int ix) => contY switch { "NONE" => 2 * y, "CONT" => 2 * (y + (double)ix / NX), _ => 6 * (y * (NX * T + 0.5) + ix * T) / time };
+                double Y(int ix) => contY switch { "NONE" => 2 * y, "CONT" => Math.Min(2 * (y + (double)ix / NX), 6), _ => 6 * (y * (NX * T + 0.5) + ix * T) / time };
                 CheckAtt($"x {x} y {y}", area[i] / full, 2 * x + Y(x), 2 * x + 2 + Y(x + 1));
                 CheckPos($"x {x} y {y}", area[i] / full, acq[i].Pos[0] + acq[i].Pos[1], 2 + Y(x + 1) - Y(x));
             }
@@ -403,7 +470,7 @@ namespace TRS2 {
         // Measured transmission against the exact mean while the attenuation goes from a to b (dB)
         static void CheckAtt(string name, double trans, double a, double b) {
             double k = Math.Log(10) / 10;
-            double exact = (Math.Exp(-k * a) - Math.Exp(-k * b)) / (k * (b - a));
+            double exact = a == b ? Math.Exp(-k * a) : (Math.Exp(-k * a) - Math.Exp(-k * b)) / (k * (b - a));
             double err = -10 * Math.Log10(trans / exact);
             errAtt.Add(err);
             Check(Math.Abs(err) < 0.6, $"{name}: {-10 * Math.Log10(trans):F2} dB instead of {-10 * Math.Log10(exact):F2}");
@@ -412,7 +479,7 @@ namespace TRS2 {
         // Position in Acq (dB) against the position calculated from the counts, for a movement of width dB during the acquisition
         static void CheckPos(string name, double trans, double pos, double width) {
             double x = Math.Log(10) / 20 * width;
-            double real = -10 * Math.Log10(trans) + 10 * Math.Log10(Math.Sinh(x) / x);
+            double real = -10 * Math.Log10(trans) + (width == 0 ? 0 : 10 * Math.Log10(Math.Sinh(x) / x));
             errPos.Add(pos - real);
             Check(Math.Abs(pos - real) < 0.3, $"{name}: position in Acq {pos:F2}, from the counts {real:F2}");
         }

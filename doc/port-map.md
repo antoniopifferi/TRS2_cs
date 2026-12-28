@@ -43,12 +43,12 @@ Status: `todo` · `partial` · `ported` (simulators) · `hw` (tested on hardware
 ## Step
 | C | C# | Status | Stage | Notes |
 |---|---|---|---|---|
-| `InitStep`, `CloseStep`, `InitPos` | `Step.Init`, `Close`, `InitPos` | ported | | |
+| `InitStep`, `CloseStep`, `InitPos` | `Step.Init`, `Close`, `InitPos` | ported | | missing loop values are interpolated (C: only exact labels). Negative positions are rounded to the nearest step: C can differ by 1 step |
 | `MoveStep`, `WaitStep`, `WaitPos` | `Step.Go`, `WaitPos`, `Wait`, `Move` | ported | | passed goal, stall (max(2/freq, 0.5 s)) or Abort |
 | `StopStep`, `TellPos`, `SetVel` | `Step.Stop`, `Tell`, `SetVel` | ported | | |
 | `CalcGoal` | `Step.CalcGoal` | partial | B | Invert missing |
 | `DefineHome` | | todo | F | needed only by Standa |
-| `StartCont`, `WaitCont` | `Run.StartCont`, `Run.TimeCont`, `Step.GoCont` | partial | B | C `CONT_STEP` = `CONT`. Each interval begins where the motor is, without a second move. `Invert` missing |
+| `StartCont`, `WaitCont` | `Run.StartCont`, `Run.TimeCont`, `Step.GoCont` | partial | B | C `CONT_STEP` = `CONT`, but the last pass stays at Last. Each interval begins where the motor is, without a second move. `Invert` missing |
 | — | `Step.Estimate` | todo | E | position from time |
 
 | Device | C | C# | Status | Stage | Notes |

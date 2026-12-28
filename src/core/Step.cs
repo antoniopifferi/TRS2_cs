@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Collections.Generic;
 using System.IO;
 using System.Globalization;
 
@@ -213,11 +214,13 @@ namespace TRS2 {
         public double TimeReturn() => (double)Math.Abs(_stop[^1] - _start[0]) / Math.Max(Set.Step[iS].Freq, 1);
 
         // Positions of the loop points. File: label (loop value), position, and optionally the end of the interval.
-        // A continuous movement needs also the point after the last pass
+        // A loop value missing in the file is interpolated between the adjacent labels. An interval ends at the next point.
+        // In RANGE this includes the end of the range; otherwise the last pass has no next point, so the stepper stays there
         private void InitPos()
         {
             var s = Set.Step[iS];
             var l = Set.Loop[s.Loop];
+            int Next(int il) => l.Cont == "RANGE" ? il + 1 : Math.Min(il + 1, l.Num - 1);
             _start = new int[l.Num];
             _stop = new int[l.Num];
             Display.Text($"initialising POS FILE FOR STEP {iS + 1} ({s.Type})...", false);
@@ -227,44 +230,41 @@ namespace TRS2 {
                 for (int il = 0; il < l.Num; il++)
                 {
                     _start[il] = (int)(s.Factor * l.Val(il));
-                    _stop[il] = (int)(s.Factor * l.Val(il + 1));
+                    _stop[il] = (int)(s.Factor * l.Val(Next(il)));
                 }
             }
             else
             {
                 string pathPos = Path.Combine(POS_DIR, s.FileName + POS_EXT);
                 if (!File.Exists(pathPos)) throw new FileNotFoundException("Error Loading File Position", pathPos);
-                bool setHome = false;
-                int?[] start = new int?[l.Num + 1];   // null = not in the file
-                int?[] stop = new int?[l.Num + 1];
+                List<(double x, double y)> start = [], stop = [];
+                double? home = null;
+                int end = l.Val(Next(l.Num - 1));
+                double min = Math.Min(l.First, end), max = Math.Max(l.First, end);
                 foreach (string row in File.ReadLines(pathPos))
                 {
                     string[] fields = row.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
                     if (fields.Length < 2) continue;
-                    if (!int.TryParse(fields[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out int label))
-                        throw new InvalidDataException($"Invalid position label in {pathPos}: {fields[0]}");
-                    int first = Read(fields[1]);
-                    if (label == l.Home && !setHome) { _home = first; setHome = true; }
-                    for (int il = 0; il <= l.Num; il++)
-                    {
-                        if (label != l.Val(il)) continue;
-                        start[il] = first;
-                        if (fields.Length > 2) stop[il] = Read(fields[2]);
-                    }
+                    double label = Read(fields[0]), pos = Read(fields[1]) * s.Factor;
+                    if (fields.Length > 2) stop.Add((label, Read(fields[2]) * s.Factor));
+                    if (label == l.Home) home ??= pos;
+                    if (label == 0 && (min > 0 || max < 0)) continue;   // 0 in a list of e.g. wavelengths is only the Home position: not a point to interpolate
+                    start.Add((label, pos));
                 }
+                home ??= Table.Interp(start, l.Home);
+                if (home == null) Display.Text($"Home {l.Home} is not in the file: 0 is used... ", false);
+                _home = Round(home ?? 0);
                 for (int il = 0; il < l.Num; il++)
                 {
-                    _start[il] = start[il] ?? throw Missing(il);
-                    _stop[il] = stop[il] ?? start[il + 1] ?? (l.Cont == "NONE" ? _start[il] : throw Missing(il + 1));
+                    _start[il] = Round(Table.Interp(start, l.Val(il)) ?? throw Outside(il));
+                    _stop[il] = Round(Table.Interp(stop, l.Val(il)) ?? Table.Interp(start, l.Val(Next(il))) ?? throw Outside(Next(il)));
                 }
 
-                int Read(string field)
-                {
-                    if (!double.TryParse(field, NumberStyles.Float, CultureInfo.InvariantCulture, out double value))
-                        throw new InvalidDataException($"Invalid position in {pathPos}: {field}");
-                    return (int)(value * s.Factor + 0.5);
-                }
-                InvalidDataException Missing(int il) => new($"Not enough points in {pathPos}: {l.Val(il)} is missing");
+                double Read(string field) =>
+                    double.TryParse(field, NumberStyles.Float, CultureInfo.InvariantCulture, out double value) ? value
+                    : throw new InvalidDataException($"Invalid number in {pathPos}: {field}");
+                int Round(double pos) => (int)Math.Round(pos, MidpointRounding.AwayFromZero);
+                InvalidDataException Outside(int il) => new($"{l.Val(il)} is outside the points of {pathPos} (label 0 is only for Home, if 0 is not in the loop)");
             }
             Display.Text($"Passed");
         }

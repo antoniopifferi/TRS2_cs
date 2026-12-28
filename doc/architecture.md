@@ -58,7 +58,7 @@ Rule: a histogram is acquired entirely after the last movement, except in a loop
 | Cont | `Spc` | Steppers of the loop | Num |
 |---|---|---|---|
 | `NONE` | starts and stops at each pass, if no other loop has `Cont` | move and wait before the acquisition | points |
-| `CONT` | runs as long as nothing disturbs | one slow movement for each interval, waited at its end. The last one goes from Last to Last + Delta (as `CONT_STEP` in C) | points |
+| `CONT` | runs as long as nothing disturbs | one slow movement for each interval, waited at its end. The last pass is at Last, without movement (`CONT_STEP` in C goes on to Last + Delta) | points |
 | `RANGE` | runs as long as nothing disturbs | one slow movement from First to Last | intervals = points - 1 |
 
 - `CONT` is useful also without a stepper: a time series without gaps.
@@ -67,7 +67,9 @@ Rule: a histogram is acquired entirely after the last movement, except in a loop
 - In `CONT` the motor rests during display, save and the reading of the position. With a stepper that answers in 50 ms and `TimeMeas` = 200 ms this is almost half of the pass: use `RANGE`.
 - With `SPC` and `DELAY` the board does not wait for the kernel: if a pass takes longer than `TimeMeas`, the histograms no longer match their interval in `CONT`. Use `TIME`.
 - More loops can have `Cont`: XY scan with X on LOOP5 in `RANGE`, and Y on LOOP4 in `NONE`, `CONT` or `RANGE`. X stops `Spc` when it goes back. For Y in `RANGE` the time of the way back of X is estimated from `Freq`, without acceleration; with Y in `CONT` X and Y are in step again at each line.
-- Position file: label, position, and optionally the end of the interval. A continuous movement needs also the point after the last pass (`CONT`: Last + Delta), or the end of the interval.
+- Position file (`pos/*.pos`, e.g. `TUNE_FIA.pos`): label (loop value), position, and optionally the end of the interval. A loop value missing in the file is interpolated linearly between the two adjacent labels (`Table.Interp`). Outside the labels there is an error, never an extrapolation: the motor could go beyond its limits. The labels must cover only First..Last, also in `CONT` and `RANGE`.
+- The label 0 is only the Home position, if 0 is not inside the loop: it is not used to interpolate. If Home is neither in the file nor between its labels, 0 is used, with a message.
+- Non-linear files (e.g. laser tuning): `CONT` gives each interval its own speed, so the same time and the right wavelengths. `RANGE` has one speed for all: use `Wait` = `POS`, and the intervals last a different time.
 - Not done yet: `Invert`.
 
 `Acq`: one small record per histogram. `Data.Acq` is the record of the current slice.
@@ -144,7 +146,7 @@ Why no threads in `Step`: an earlier version ran each move in a `Task` with a `C
 ## Spc (acquisition)
 Abstract `Spc` + devices (`SpcSwab`, `SpcSimMulti`, `SpcSimDos`). The base class has the task and the ring, subclasses only the device I/O (`...Dev` methods).
 Order in the task: `WaitEnd` → (`StopDev`, if the board did not decide the end) → `TimeEffDev` → `GetDev` → `RestartDev` → `CopyDev`. The restart comes before the copy, to keep the dead time short.
-Simulators have `Sim` in the name (rules in `rules.md`). `SpcSimDos` simulates a realistic measurement from `DosPage`, with one detector. `SpcSimMulti` is simpler and has many detectors and boards.
+Simulators have `Sim` in the name (rules in `rules.md`). Files in `repo` (e.g. `Abdomen.Mua`): a missing wavelength is interpolated linearly, outside the file there is an error. `SpcSimDos` simulates a realistic measurement from `DosPage`, with one detector. `SpcSimMulti` is simpler and has many detectors and boards.
 `Data.Att` is the list of the simulated attenuators (dB, summed): each `StepSimAtt` adds its own. The simulated `Spc` reads it from its task at any time, so it follows the movement. `SpcSimDos` applies the mean transmission over the acquisition; `SpcSimMulti` the value at the end of the acquisition.
 No `static` variables in `Spc`, `Step` or `Data`: a second sensor must be possible later.
 

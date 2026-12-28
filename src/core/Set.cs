@@ -137,7 +137,7 @@ namespace TRS2 {
             [ObservableProperty] private int last; // need to be lowercase for [ObservableProperty] to work
             [ObservableProperty] private int delta = 1; // need to be lowercase for [ObservableProperty] to work
             // NONE: Spc starts and stops at each pass. CONT, RANGE: Spc is stopped only by something that disturbs, e.g. a move.
-            // A stepper on this loop: CONT = one slow movement per interval, RANGE = one slow movement from First to Last (Num = intervals)
+            // A stepper on this loop: CONT = one slow movement per interval, then the last pass at Last, RANGE = one slow movement from First to Last (Num = intervals)
             [ObservableProperty] private string cont = "NONE";
             public int Num => Math.Abs((Last - First) / Delta) + (Cont == "RANGE" ? 0 : 1);
             public int Val(int i) => First + i * Math.Abs(Delta) * (Last < First ? -1 : 1);   // loop value of point i, also downward

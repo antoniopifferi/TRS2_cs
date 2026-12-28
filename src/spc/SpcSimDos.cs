@@ -15,7 +15,7 @@ namespace TRS2 {
         private TypeData[] _staging = [];
         private double[][] _val = []; // values of each Dos row: 1 value (Loop NONE) or one per loop step
 
-        // Each Dos row: Loop NONE -> Value; Loop + no File -> loop value; Loop + File -> value read from repo\File.Param
+        // Each Dos row: Loop NONE -> Value; Loop + no File -> loop value; Loop + File -> value read from repo\File.Param, interpolated if missing
         protected override void InitDev() {
             _staging = new TypeData[Set.Spc.NumBins];
             _val = new double[Set.Dos.Length][];
@@ -34,9 +34,7 @@ namespace TRS2 {
                     if (!File.Exists(path)) throw new InvalidDataException($"Dos {d.Param}: file {path} not found");
                     var table = ReadTable(path);
                     for (int il = 0; il < l.Num; il++) {
-                        int k = table.FindIndex(p => Math.Abs(p.x - val[il]) < 1e-6);
-                        if (k < 0) throw new InvalidDataException($"Dos {d.Param}: value {val[il]} of LOOP{d.Loop + 1} not found in {path}");
-                        val[il] = table[k].y;
+                        val[il] = Table.Interp(table, val[il]) ?? throw new InvalidDataException($"Dos {d.Param}: value {val[il]} of LOOP{d.Loop + 1} is outside the range of {path}");
                     }
                 }
                 _val[i] = val;

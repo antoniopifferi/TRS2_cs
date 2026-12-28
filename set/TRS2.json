@@ -300,15 +300,15 @@
     {
       "Number": 5,
       "Home": 600,
-      "Num": 40,
-      "Actual": 39,
+      "Num": 101,
+      "Actual": 99,
       "FileBreak": "",
       "Break": false,
       "Invert": false,
-      "First": 600,
+      "First": 900,
       "Last": 1000,
-      "Delta": 10,
-      "Cont": "RANGE"
+      "Delta": 1,
+      "Cont": "CONT"
     }
   ],
   "Step": [
